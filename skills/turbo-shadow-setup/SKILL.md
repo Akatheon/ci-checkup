@@ -41,7 +41,7 @@ Shadow mode runs the whole suite as today. Each job's summary shows which tests 
        runs-on: ubuntu-24.04
        steps:
          # ... the repository's checkout, setup and install steps, as they are ...
-         - uses: akatheon/turbo@v1
+         - uses: akatheon/turbo@d3f1d11a5c2e1f0c7d7c1319a6dc039991f114ec # v1.4.4
            with:
              mode: refresh       # keeps the default branch's certificates current
              command: python -m pytest
@@ -51,7 +51,7 @@ Shadow mode runs the whole suite as today. Each job's summary shows which tests 
        runs-on: ubuntu-24.04
        steps:
          # ... the same steps ...
-         - uses: akatheon/turbo@v1
+         - uses: akatheon/turbo@d3f1d11a5c2e1f0c7d7c1319a6dc039991f114ec # v1.4.4
            with:
              mode: shadow        # every test runs
              command: python -m pytest
@@ -61,7 +61,7 @@ Shadow mode runs the whole suite as today. Each job's summary shows which tests 
    - Private repository: the person gets a trial key at https://turbo.akatheon.com/start and stores it as the secret `AKATHEON_CI_TOKEN` themselves (`gh secret set AKATHEON_CI_TOKEN`).
    - Vitest: the command is the project's own (`npx vitest run`); Turbo records through `@vitest/coverage-v8`, so mention that installing it once (matching the Vitest version) avoids a download from npm.
    - For the one-step route, edit the existing workflow instead of adding a file, keeping certificates and the shadow step in that one workflow, as the template does: add `workflow_dispatch` to its `on:` block and the template's `certificates` job; then, in the test job, keep the existing test step for every event but pull requests (`if: github.event_name != 'pull_request'`) and add the Turbo step for pull requests (`if: github.event_name == 'pull_request'`, `mode: shadow`, the same command). Pull requests then run the suite once; the certificates job runs it once more on each push to the default branch.
-   - To pin the release by commit instead of `@v1`, use the 40-character SHA from the release notes at https://github.com/akatheon/turbo/releases, with the version in a comment.
+   - The template pins Turbo v1.4.4 by its full commit SHA (an immutable release), with the version in a comment. For a newer release, use the 40-character SHA from https://github.com/akatheon/turbo/releases the same way. `@v1` also works and follows every 1.x release.
 4. After the person merges it: run the workflow once by hand (`gh workflow run akatheon-turbo.yml`) so the default branch has certificates, then open a pull request. Its `tests` job summary shows the shadow result.
 5. Optional, recommended: add the `every-test-ran` check to the same job, so the summary also confirms by name that no test vanished.
 

@@ -17,7 +17,7 @@ Run `npx -y ci-checkup@latest` here, show me the three findings that cost us mos
 Or install the plugin and run `/ci-checkup:run`:
 
 ```bash
-claude plugin install ci-checkup --marketplace Akatheon/ci-kit
+claude plugin install ci-checkup --marketplace Akatheon/ci-checkup
 ```
 
 | Tool | What it answers | How you run it |
@@ -66,7 +66,7 @@ jobs:
       # ... your setup ...
       - run: python -m pytest --junitxml=reports/junit.xml
       - if: always()
-        uses: Akatheon/ci-kit/actions/test-census@6bfc8469c3616da7236340cdc76c7918a8473c15 # v0.1.0
+        uses: Akatheon/ci-checkup/actions/test-census@6bfc8469c3616da7236340cdc76c7918a8473c15 # v0.1.0
         with:
           reports: reports/*.xml
 ```
@@ -100,7 +100,7 @@ Turbo writes one signed receipt per CI job. To hold a merge until every receipt 
     permissions:
       actions: read
     steps:
-      - uses: Akatheon/ci-kit/actions/verify-receipts@6bfc8469c3616da7236340cdc76c7918a8473c15 # v0.1.0
+      - uses: Akatheon/ci-checkup/actions/verify-receipts@6bfc8469c3616da7236340cdc76c7918a8473c15 # v0.1.0
         with:
           public-key: ${{ vars.AKATHEON_RECEIPT_PUBLIC_KEY }}
 ```
@@ -126,7 +126,7 @@ One printable page: runner minutes by event, workflow and runner, dollars at Git
 ## Claude Code plugin
 
 ```text
-/plugin marketplace add Akatheon/ci-kit
+/plugin marketplace add Akatheon/ci-checkup
 /plugin install ci-checkup@akatheon
 ```
 

@@ -39,3 +39,18 @@ test("the package ships the faces its reports embed, with their licences", async
     assert.ok(existsSync(new URL(`../assets/fonts/${file}`, import.meta.url)), `assets/fonts/${file} is missing`);
   }
 });
+
+test("every Action the kit shows is pinned by its full commit SHA, with the version in a comment", async () => {
+  const { readFileSync, readdirSync } = await import("node:fs");
+  const files = ["README.md", "examples/every-test-ran.yml", ...readdirSync(new URL("../skills/", import.meta.url)).map((d) => `skills/${d}/SKILL.md`)];
+  let seen = 0;
+  for (const file of files) {
+    const text = readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
+    for (const [line] of text.matchAll(/uses: (?:akatheon\/turbo|Akatheon\/ci-checkup\/actions\/[\w-]+)@\S+.*/gi)) {
+      seen++;
+      assert.match(line, /@[0-9a-f]{40} # v\d+\.\d+\.\d+$/, `${file}: ${line}`);
+    }
+    assert.doesNotMatch(text, /Akatheon\/ci-kit\b/, `${file} still names the old repository`);
+  }
+  assert.ok(seen >= 6);
+});
