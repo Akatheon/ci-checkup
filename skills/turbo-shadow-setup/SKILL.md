@@ -8,16 +8,16 @@ metadata:
   homepage: https://turbo.akatheon.com/start
 ---
 
-# turbo-shadow-setup: a 7-day shadow audit, every test still running
+# turbo-shadow-setup: a 14-day shadow audit, every test still running
 
-Shadow mode runs the whole suite as today. Each job's summary shows which tests Turbo would have skipped and whether skipping them would have missed a failure, with one cryptographically signed receipt per CI job. After a week of pull requests, the team has its own measured answer. Nothing is skipped until someone turns enforce on.
+Shadow mode runs the whole suite as today. Each job's summary shows which tests Turbo would have skipped and whether skipping them would have missed a failure, with one cryptographically signed receipt per CI job. After two weeks of pull requests, the team has its own measured answer. Nothing is skipped until someone turns enforce on.
 
 ## Rules
 
 1. **One new file by default; nothing else changes without a yes.** `.github/workflows/akatheon-turbo.yml`. Never change required checks or branch protection. Show the file, or the diff, and ask before writing it.
 2. **Every test keeps running.** Shadow mode only. Never write `mode: enforce`; that is the team's decision after the audit.
 3. **No predictions.** Never tell the person how much time Turbo will save or how many tests it will skip. The shadow run measures it.
-4. **Say what it costs before writing.** A separate workflow runs the suite a second time on every pull request for the week: on a private repository that doubles the test job's billed minutes. The other route is to replace the existing test step with the Turbo step in shadow mode (it runs the same command, every test, so the job passes and fails as before); that is an edit to the existing workflow, so offer it, show the diff, and let the person choose.
+4. **Say what it costs before writing.** A separate workflow runs the suite a second time on every pull request during the audit: on a private repository that doubles the test job's billed minutes. The other route is to replace the existing test step with the Turbo step in shadow mode (it runs the same command, every test, so the job passes and fails as before); that is an edit to the existing workflow, so offer it, show the diff, and let the person choose.
 5. **Secrets stay secrets.** Never print, ask for or write a key's value. Private repositories read the key from the secret `AKATHEON_CI_TOKEN`; public repositories need no key.
 
 ## Steps
@@ -65,6 +65,6 @@ Shadow mode runs the whole suite as today. Each job's summary shows which tests 
 4. After the person merges it: run the workflow once by hand (`gh workflow run akatheon-turbo.yml`) so the default branch has certificates, then open a pull request. Its `tests` job summary shows the shadow result.
 5. Optional, recommended: add the `every-test-ran` check to the same job, so the summary also confirms by name that no test vanished.
 
-## After the week
+## After the audit
 
 Read the job summaries together: what would have been skipped, and whether any skip would have missed a failure. Turning enforce on, the merge-queue backstop (every test runs before merge) and signing receipts with the team's own key are in the Turbo README and at https://turbo.akatheon.com/docs.

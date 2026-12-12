@@ -1,3 +1,4 @@
+import { KIT } from "../config.mjs";
 import { runnerPrice } from "./pricing.mjs";
 import { itemAtMedian, itemAtPercentile, median, percentile, sum } from "./stats.mjs";
 
@@ -11,6 +12,8 @@ export const DEFINITIONS = {
     "Pull-request wait: from the first of a push's runs being created to the last of its jobs finishing, first attempt only (wall clock). The headline figures count pushes where some job ran a test step; the others (a docs build, a release draft) are counted apart. Pushes with a cancelled or never-started run are left out and counted.",
   path:
     "The slowest path: from the job that finished last, back through each job it waited for, to the start. Its time is split into waiting for the run to start, waiting for a machine, steps before the tests, test steps, steps after the tests, jobs that ran no tests (builds, benchmarks, bots), and the rest (waits between jobs, gaps between steps).",
+  machineWait:
+    "Waiting for a machine: from a job being created to a runner starting it. The bar counts it on the slowest path only; the per-job figures count every first-attempt job, so most jobs can start in seconds while a few hold the whole push.",
   testShare:
     "Test share: the test steps on each push's slowest path, summed, as a share of all the pushes' wait summed. A step counts as a test when its name matches the test pattern; the report lists every step it counted.",
   runnerMinutes:
@@ -23,6 +26,23 @@ export const DEFAULT_TEST_STEP =
   /\b(tests?|testing|pytest|py\.test|vitest|jest|mocha|unittest|specs?|e2e|tox|nox|playwright|cypress|rspec|phpunit|ctest|nextest|junit)\b/i;
 export const NOT_A_TEST_STEP =
   /^(post\b|set ?up\b|install|uninstall|fetch|find\b|get\b|download test|upload|download|publish|cache|restore|save|checkout|login|archive|store|collect|report|annotate|summar)/i;
+/** Words that say a test tool is being prepared, not run, wherever they sit in the name. */
+const PREPARING = /\b(install(s|ing)?|set ?up|cache[sd]?|caching|restore|deps|dependencies|browsers?)\b/i;
+/** A word that says tests run, not only which tool is involved. */
+const RUNS_TESTS = /\b(tests?|testing|specs?|e2e|pytest|py\.test|unittest|tox|nox|rspec|phpunit|ctest|nextest)\b/i;
+
+/**
+ * What a step's name says it does. A step that only calls an action (`Run owner/repo/path@ref`) is named for the
+ * action's own last path segment: `vitest-dev/vitest/.github/actions/setup-and-cache@...` is a setup step, though the
+ * repository's name contains a test tool.
+ */
+export function stepLabel(name) {
+  const n = String(name ?? "").trim();
+  const m = n.match(/^Run\s+([\w.-]+\/[\w./-]+?)(?:@\S+)?$/);
+  if (!m) return n;
+  const segments = m[1].split("/").filter(Boolean);
+  return segments[segments.length - 1] ?? n;
+}
 
 /** A classifier for step names: the default pattern, or a team's own (`--test-steps`), which replaces it whole. */
 export function testStepClassifier(custom) {
@@ -31,8 +51,11 @@ export function testStepClassifier(custom) {
     return (name) => re.test(String(name ?? ""));
   }
   return (name) => {
-    const n = String(name ?? "").trim();
-    return DEFAULT_TEST_STEP.test(n) && !NOT_A_TEST_STEP.test(n);
+    const n = stepLabel(name);
+    if (!DEFAULT_TEST_STEP.test(n) || NOT_A_TEST_STEP.test(n)) return false;
+    // "Playwright install deps" names a test tool and prepares it: not a test step. "Run tests and cache" runs tests.
+    if (PREPARING.test(n) && !RUNS_TESTS.test(n)) return false;
+    return true;
   };
 }
 
@@ -237,6 +260,19 @@ export function summarize({ repo, runs, since, until, testSteps, maxRuns }) {
     .sort((a, b) => b.median - a.median);
 
   const machineWaits = firstAttempt.map(({ job }) => seconds(at(job.created_at), at(job.started_at)));
+  const laneOf = (job) => {
+    const price = runnerPrice(job.labels);
+    return price.selfHosted ? "Self-hosted" : (price.os ?? "Other runners");
+  };
+  const lanes = new Map();
+  for (const { job } of firstAttempt) {
+    const lane = laneOf(job);
+    if (!lanes.has(lane)) lanes.set(lane, []);
+    lanes.get(lane).push(seconds(at(job.created_at), at(job.started_at)));
+  }
+  const machineByLane = [...lanes.entries()]
+    .map(([lane, list]) => ({ lane, n: list.length, median: median(list), p90: percentile(list, 90) }))
+    .sort((a, b) => b.p90 - a.p90);
 
   let billed = 0;
   let selfHosted = 0;
@@ -289,7 +325,7 @@ export function summarize({ repo, runs, since, until, testSteps, maxRuns }) {
     testStepsCounted: [...countedSteps.entries()].sort((a, b) => b[1] - a[1]).map(([name, n]) => ({ name, n })),
     testPattern: testSteps ? String(testSteps) : "default",
     jobs,
-    machineWait: { median: median(machineWaits), p90: percentile(machineWaits, 90), n: machineWaits.length },
+    machineWait: { median: median(machineWaits), p90: percentile(machineWaits, 90), n: machineWaits.length, byLane: machineByLane },
     minutes: {
       billed,
       byOs,
@@ -307,8 +343,8 @@ export function summarize({ repo, runs, since, until, testSteps, maxRuns }) {
 /** The line every report, page and tool in this kit ends on. It reports the past and predicts nothing. */
 export function closingLine(summary) {
   if (summary.testShare === null || summary.wait.n === 0) {
-    return "No finished pull-request pushes in this window, so there is nothing to measure yet. A 7-day shadow run measures what your own pull requests need.";
+    return `No finished pull-request pushes in this window, so there is nothing to measure yet. A ${KIT.shadowDays}-day shadow run measures what your own pull requests need.`;
   }
   const pct = Math.round(summary.testShare * 100);
-  return `Test steps were ${pct}% of pull-request wait over ${summary.wait.n} pushes (measured). How much of that a pull request needs cannot be read from history; a 7-day shadow run measures it on your own pull requests.`;
+  return `Test steps were ${pct}% of pull-request wait over ${summary.wait.n} pushes (measured). How much of that a pull request needs cannot be read from history; a ${KIT.shadowDays}-day shadow run measures it on your own pull requests.`;
 }

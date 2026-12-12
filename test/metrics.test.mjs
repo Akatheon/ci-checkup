@@ -41,6 +41,15 @@ test("test steps: default pattern, exclusions, and a team's own pattern", () => 
   assert.equal(isTest("Install test dependencies"), false);
   assert.equal(isTest("Post Run tests"), false);
   assert.equal(isTest("Build"), false);
+  // An action's reference is judged by its own name, not by the repository it lives in.
+  assert.equal(isTest("Run vitest-dev/vitest/.github/actions/setup-and-cache@2dbcd2d65909bf7c114d45f8fca138b5dd39206a"), false);
+  assert.equal(isTest("Run actions/setup-node@v4"), false);
+  assert.equal(isTest("Run ./.github/actions/run-tests"), true);
+  // Preparing a test tool is setup, wherever the word sits; running tests is not.
+  assert.equal(isTest("Playwright install deps"), false);
+  assert.equal(isTest("setup-playwright"), false);
+  assert.equal(isTest("Run tests and cache results"), true);
+  assert.equal(isTest("Test Browser (playwright)"), true);
   const custom = testStepClassifier("^check$");
   assert.equal(custom("check"), true);
   assert.equal(custom("Run unit tests"), false);
@@ -103,4 +112,14 @@ test("the closing line reports the past and predicts nothing", () => {
   const line = closingLine(summarize({ repo: { full_name: "o/r", private: false }, runs, since: T(0), until: T(200) }));
   assert.match(line, /^Test steps were 50% of pull-request wait over 1 pushes \(measured\)\./);
   assert.doesNotMatch(line, /\bsav(e|ing)|\bwould\b|\bcould\b|faster/i);
+});
+
+test("machine waits are split by runner lane, so a slow lane is not hidden by a fast median", () => {
+  const linux = [1, 2, 3].map((n) => job(1, `linux-${n}`, 0, 3, 60, [["Run tests", 4, 59]]));
+  const mac = job(1, "mac", 0, 600, 700, [["Run tests", 601, 699]], { labels: ["macos-15"] });
+  const s = summarize({ repo: { full_name: "o/r", private: false }, runs: [run(1, "abc", 0, [...linux, mac])], since: T(0), until: T(800) });
+  assert.equal(s.machineWait.median, 3);
+  assert.equal(s.machineWait.byLane[0].lane, "macOS");
+  assert.equal(s.machineWait.byLane[0].p90, 600);
+  assert.equal(s.machineWait.byLane.find((l) => l.lane === "Linux").p90, 3);
 });

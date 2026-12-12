@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
+import { defaultReportPath, openInBrowser, shouldOpen, writeFile } from "../src/cli/output.mjs";
 import { KIT } from "../src/config.mjs";
 
 const HELP = `${KIT.name} ${KIT.version}
@@ -34,10 +34,7 @@ function progress(label) {
   return (done, total) => process.stderr.write(`\r${label}: ${done}/${total} runs read`);
 }
 
-function write(file, text) {
-  mkdirSync(dirname(resolve(file)), { recursive: true });
-  writeFileSync(file, text);
-}
+const write = writeFile;
 
 async function main() {
   switch (command) {
@@ -49,6 +46,7 @@ async function main() {
         out: { type: "string" },
         json: { type: "boolean", default: false },
         md: { type: "boolean", default: false },
+        "no-open": { type: "boolean", default: false },
       });
       if (!positionals[0]) throw new Error("Give a repository: turbo-ci wait-report owner/repo");
       const { measureRepository } = await import("../src/report/generate.mjs");
@@ -65,10 +63,10 @@ async function main() {
         process.stdout.write(JSON.stringify(summary, null, 2) + "\n");
         return;
       }
-      const out = values.out ?? join("ci-wait-report", `${summary.repo.name.replace("/", "-")}.html`);
-      write(out, renderHtml(summary));
+      const path = write(values.out ?? defaultReportPath("checkup", summary.repo.name), renderHtml(summary));
       process.stdout.write(renderMarkdown(summary) + "\n\n");
-      process.stdout.write(`Report: ${resolve(out)} (${requests.requests} GitHub requests; ${requests.remaining ?? "?"} left this hour)\n`);
+      process.stdout.write(`Report: ${path} (${requests.requests} GitHub requests; ${requests.remaining ?? "?"} left this hour)\n`);
+      if (shouldOpen({ noOpen: values["no-open"] })) openInBrowser(path);
       return;
     }
     case "census": {

@@ -60,7 +60,7 @@ export const TOOLS = [
   {
     name: "turbo_savings",
     description:
-      "For 'how much time would Akatheon Turbo save us?'. It does not predict: history cannot show how many tests a pull request needs. It returns the measured share of pull-request wait spent in test steps (when given a repository) and how a 7-day shadow run measures the rest, with every test still running.",
+      `For 'how much time would Akatheon Turbo save us?'. It does not predict: history cannot show how many tests a pull request needs. It returns the measured share of pull-request wait spent in test steps (when given a repository) and how a ${KIT.shadowDays}-day shadow run measures the rest, with every test still running.`,
     inputSchema: { type: "object", properties: { repository: repoArg } },
   },
 ];
@@ -94,7 +94,7 @@ export async function callTool(name, args = {}) {
         const { summary } = await measureRepository(args.repository, {});
         lines.push("", `Measured on ${summary.repo.name}: test steps were ${percent(summary.testShare)} of pull-request wait on the slowest path, over ${summary.wait.n} pushes.`, "", closingLine(summary), "", nextStep(summary.repo.private));
       } else {
-        lines.push("", `To measure it: a 7-day shadow run, where every test still runs and each job's summary shows what would have been skipped and whether skipping it would have missed a failure (${KIT.start}).`);
+        lines.push("", `To measure it: a ${KIT.shadowDays}-day shadow run, where every test still runs and each job's summary shows what would have been skipped and whether skipping it would have missed a failure (${KIT.start}).`);
       }
       return text(lines.join("\n"));
     }

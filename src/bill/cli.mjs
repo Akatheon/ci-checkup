@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { defaultReportPath, openInBrowser, shouldOpen, writeFile } from "../cli/output.mjs";
+import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { installationToken } from "../core/app-auth.mjs";
@@ -34,6 +35,7 @@ export async function runBill(args) {
       rate: { type: "string" },
       out: { type: "string" },
       pdf: { type: "boolean", default: false },
+      "no-open": { type: "boolean", default: false },
       "test-steps": { type: "string" },
       "app-id": { type: "string" },
       "app-key": { type: "string" },
@@ -50,10 +52,9 @@ export async function runBill(args) {
   const data = await readRuns(client, fullName, { days: Number(values.days), maxRuns: Number(values.runs), onProgress: progress });
   if (process.stderr.isTTY) process.stderr.write("\n");
   const bill = billSummary({ ...data, rate: values.rate ? Number(values.rate) : null, testSteps: values["test-steps"] });
-  const out = values.out ?? join("ci-bill", `${fullName.replace("/", "-")}.html`);
-  mkdirSync(dirname(resolve(out)), { recursive: true });
-  writeFileSync(out, renderBillHtml(bill));
-  process.stdout.write(`Bill: ${resolve(out)}\n`);
+  const out = writeFile(values.out ?? defaultReportPath("bill", fullName), renderBillHtml(bill));
+  process.stdout.write(`Bill: ${out}\n`);
+  if (!values.pdf && shouldOpen({ noOpen: values["no-open"] })) openInBrowser(out);
   if (values.pdf) {
     const pdf = out.replace(/\.html?$/, "") + ".pdf";
     process.stdout.write(printPdf(resolve(out), resolve(pdf)) ? `PDF: ${resolve(pdf)}\n` : "No local Chrome found for the PDF: open the HTML and print it.\n");

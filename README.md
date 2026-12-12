@@ -120,7 +120,7 @@ Skills: `ci-wait-report`, `every-test-ran`, `verify-receipts`, and `turbo-shadow
 { "mcpServers": { "turbo-ci": { "command": "npx", "args": ["-y", "-p", "@akatheon/ci-kit", "turbo-ci-mcp"] } } }
 ```
 
-Tools: `ci_wait_report`, `test_census_diff`, `verify_turbo_receipt`, and `turbo_savings`, which does not predict a saving: it returns the measured share of wait in test steps and how a 7-day shadow run measures the rest.
+Tools: `ci_wait_report`, `test_census_diff`, `verify_turbo_receipt`, and `turbo_savings`, which does not predict a saving: it returns the measured share of wait in test steps and how a 14-day shadow run measures the rest.
 
 ## How the numbers are defined
 

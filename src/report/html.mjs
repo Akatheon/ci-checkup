@@ -140,7 +140,7 @@ code{font:12.5px ui-monospace,SFMono-Regular,Menlo,monospace}
  <div class="panel">
   <h2>Slowest jobs</h2>
   <table><thead><tr><th>Workflow / job</th><th class="n">Median</th><th class="n">Slowest 10%</th><th class="n">Runs</th></tr></thead><tbody>${topJobs}</tbody></table>
-  <p class="note">Waiting for a machine: median ${duration(s.machineWait.median)} a job. Re-runs: ${s.reruns.runs} ${s.reruns.runs === 1 ? "run" : "runs"}, ${integer(s.reruns.minutes)} runner minutes in attempts after the first.</p>
+  <p class="note">Waiting for a machine: half of all jobs started within ${duration(s.machineWait.median)}, and the slowest 10% waited ${duration(s.machineWait.p90)} or more${s.machineWait.byLane?.length > 1 ? ` (slowest lane: ${e(s.machineWait.byLane[0].lane)}, ${duration(s.machineWait.byLane[0].p90)})` : ""}. Re-runs: ${s.reruns.runs} ${s.reruns.runs === 1 ? "run" : "runs"}, ${integer(s.reruns.minutes)} runner minutes in attempts after the first.</p>
  </div>
  <div class="panel">
   <h2>Steps counted as tests</h2>
