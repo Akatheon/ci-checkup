@@ -70,10 +70,10 @@ function pushRow(p) {
 const PUSH_HEAD = `<thead><tr><th>Day</th><th>Commit</th><th class="n">Wait</th><th class="n tsteps">Test steps</th><th class="path">Slowest path</th><th>Result</th></tr></thead>`;
 
 /** Where the report's button goes: the site's start page, tagged so the site can count checkups that led there. */
-export function offerUrl(isPrivate) {
+export function offerUrl(isPrivate, medium = "report") {
   const url = new URL(KIT.start);
   url.searchParams.set("utm_source", "ci-checkup");
-  url.searchParams.set("utm_medium", "report");
+  url.searchParams.set("utm_medium", medium);
   url.searchParams.set("utm_campaign", "checkup");
   url.searchParams.set("utm_content", isPrivate ? "private" : "public");
   return url.href;
@@ -114,7 +114,7 @@ a.stat:hover b{text-decoration:underline;text-decoration-thickness:1px;text-unde
 .stat b{display:block;font:300 clamp(38px,3.5vw,56px)/.95 var(--serif);letter-spacing:-.04em;font-variant-numeric:lining-nums tabular-nums;color:var(--ink)}
 .stat b.held{color:var(--ember)}
 .stat span{display:block;margin-top:12px;font-size:14px;line-height:1.4;color:var(--mute)}
-.block{margin-top:72px}
+.block{margin-top:60px}
 .block>h2{font-size:clamp(28px,2.6vw,36px);line-height:1.12}
 .block>.lede{margin:10px 0 0;font-size:17px;color:var(--mute);max-width:70ch}
 .block>h2+*:not(.lede){margin-top:22px}
@@ -128,7 +128,7 @@ a.stat:hover b{text-decoration:underline;text-decoration-thickness:1px;text-unde
 .legend .is-tests span,.legend .is-tests b{color:var(--ink);font-weight:600}
 .fine{margin:16px 0 0;font-size:13.5px;color:var(--faint)}
 .finds{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:48px;border-bottom:1px solid var(--line)}
-.find{display:grid;grid-template-columns:56px minmax(0,1fr);gap:20px;padding:26px 0;border-top:1px solid var(--line)}
+.find{display:grid;grid-template-columns:56px minmax(0,1fr);gap:20px;padding:22px 0;border-top:1px solid var(--line)}
 .find .glyph{display:block}
 .find .kind{margin:0;font:500 11px/1.3 var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--signal)}
 .tone-held .kind{color:var(--ember)}
@@ -163,7 +163,7 @@ td code{white-space:nowrap}
 .steps li code{overflow-wrap:anywhere;color:var(--ink);font-size:13px}
 .steps li small{font:400 12px var(--mono);color:var(--faint)}
 .steps li.none{border:0;background:none;padding:0;font-size:15px;color:var(--mute)}
-.offer{position:relative;margin-top:80px;overflow:hidden;border:1px solid var(--line);border-radius:16px;background:var(--sheet);padding:44px 48px;box-shadow:0 1px 0 rgb(255 255 255/.7) inset,0 18px 40px -32px var(--shadow)}
+.offer{position:relative;margin-top:64px;overflow:hidden;border:1px solid var(--line);border-radius:16px;background:var(--sheet);padding:44px 48px;box-shadow:0 1px 0 rgb(255 255 255/.7) inset,0 18px 40px -32px var(--shadow)}
 .offer::before{content:"";position:absolute;inset:0 0 auto;height:4px;background:var(--verified)}
 .offer .grid-bg{position:absolute;inset:0;opacity:.7;pointer-events:none}
 .offer .in{position:relative}
@@ -188,7 +188,7 @@ footer .wrap{padding-top:44px;padding-bottom:44px}
 .strip a{color:var(--ink2);text-decoration:none;font:400 12.5px var(--mono);letter-spacing:.06em}
 @media (max-width:1279px){.layout{grid-template-columns:minmax(0,1fr)}.toc{display:none}}
 @media (max-width:1023px){.wrap{padding:0 40px}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.stat:nth-child(3){padding-left:0;border-left:0}.stat:nth-child(n+3){border-top:1px solid var(--line)}.legend{grid-template-columns:repeat(2,minmax(0,1fr))}.finds,.pair{grid-template-columns:minmax(0,1fr)}}
-@media (max-width:639px){.wrap{padding:0 20px}.bar-top .ro{display:none}.layout{padding-top:36px;padding-bottom:64px}.fig-wide{display:none}.fig-tall{display:block}.fig{margin-top:28px;border-radius:12px}.stat{padding:18px 14px 18px 0}.stat+.stat{padding-left:14px}.stat:nth-child(3){padding-left:0}.stat b{font-size:34px}.legend{grid-template-columns:minmax(0,1fr)}.block{margin-top:56px}.find{grid-template-columns:44px minmax(0,1fr);gap:14px}.find .glyph{width:44px;height:44px}.panel{padding:18px 16px}.offer{padding:30px 22px;margin-top:56px}.offer .btn{width:100%;justify-content:center}th.path,td.path,.tsteps,.jobs th.n.runs,td.runs,th.runs,.lanes .jobs,.lanes .mins{display:none}table{font-size:14px}td,th{padding:8px 6px}}
+@media (max-width:639px){.wrap{padding:0 20px}.bar-top .ro{display:none}.layout{padding-top:36px;padding-bottom:64px}.fig-wide{display:none}.fig-tall{display:block}.fig{margin-top:28px;border-radius:12px}.stat{padding:18px 14px 18px 0}.stat+.stat{padding-left:14px}.stat:nth-child(3){padding-left:0}.stat b{font-size:34px}.legend{grid-template-columns:minmax(0,1fr)}.block{margin-top:44px}.find{grid-template-columns:44px minmax(0,1fr);gap:14px;padding:18px 0}.find .glyph{width:44px;height:44px}.panel{padding:18px 16px}.offer{padding:28px 22px;margin-top:48px}.offer .btn{width:100%;justify-content:center}th.path,td.path,.tsteps,.jobs th.n.runs,td.runs,th.runs,.lanes .jobs,.lanes .mins{display:none}table{font-size:14px}td,th{padding:8px 6px}}
 @media (prefers-reduced-motion:reduce){.fig-flow{animation:none;opacity:0}}
 @media print{body{background:#fff}.bar-top,.offer,.bar,.legend i{-webkit-print-color-adjust:exact;print-color-adjust:exact}.toc,details,.top-grid{display:none}.layout{grid-template-columns:minmax(0,1fr);padding:24px 0}.wrap{max-width:none;padding:0 18px}a{color:inherit}}
 `;
@@ -214,6 +214,8 @@ export function renderHtml(summary, { generatedAt = new Date().toISOString() } =
   const slowest = [...s.pushes].sort((a, b) => b.wait - a.wait).slice(0, PUSHES_SHOWN);
   const all = s.pushes.map(pushRow).join("");
   const hasPath = Object.values(s.path).some((v) => v > 0);
+  // The drawing names the test steps as a station; with none counted it would draw a station that was never seen.
+  const drawPath = hasPath && s.testStepsCounted.length > 0;
 
   const minutesStat = priv
     ? `<b>${dollars(s.minutes.dollars)}</b><span>at GitHub list price, ${integer(s.minutes.billed)} runner minutes</span>`
@@ -271,7 +273,7 @@ ${brandBar({ site: e(KIT.site), tag: "CI checkup", right: "Read-only, measured f
     <p class="byline"><span>${e(s.repo.name)}</span><span class="dot" aria-hidden="true">&middot;</span><span>${windowLabel(s.window.since, s.window.until)}</span><span class="dot" aria-hidden="true">&middot;</span><span>${s.wait.n} ${s.wait.n === 1 ? "push" : "pushes"} measured</span><span class="dot" aria-hidden="true">&middot;</span><span>${priv ? "Private" : "Public"} repository</span></p>
    </header>
 
-   ${hasPath ? `<figure class="fig">${pathFigure(s)}</figure>` : ""}
+   ${drawPath ? `<figure class="fig">${pathFigure(s)}</figure>` : ""}
 
    <section class="stats" aria-label="Headline figures">
     ${link(s.wait.medianPush?.url, `<b class="held">${duration(s.wait.median)}</b><span>median pull-request wait</span>`, "stat")}

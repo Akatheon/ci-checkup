@@ -3,7 +3,8 @@ import { day, dollars, duration, escapeHtml as e, integer, percent } from "../co
 import { billedMinutes, closingLine, summarize, testStepClassifier } from "../core/metrics.mjs";
 import { LIST_PRICE_CHECKED, LIST_PRICE_SOURCE, runnerPrice } from "../core/pricing.mjs";
 import { sum } from "../core/stats.mjs";
-import { baseCss, brandBar } from "../report/brand.mjs";
+import { ARROW, baseCss, brandBar } from "../report/brand.mjs";
+import { offerUrl } from "../report/html.mjs";
 
 /**
  * A one-page CI bill: the window's runner minutes by event, workflow and runner, dollars at GitHub's list price
@@ -77,8 +78,7 @@ h1{margin-top:20px;font-size:clamp(32px,4vw,54px);line-height:1.06}
 .stat span{display:block;margin-top:10px;font-size:14px;line-height:1.4;color:var(--mute)}
 .cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;margin-top:28px;align-items:start}
 .panel{background:var(--sheet);border:1px solid var(--line);border-radius:16px;padding:22px 24px;box-shadow:0 1px 0 rgb(255 255 255/.7) inset,0 18px 40px -32px var(--shadow)}
-.panel+.panel{margin-top:0}
-.wide{margin-top:20px}
+.wf{grid-column:1/-1}
 h2{font-size:22px;font-weight:440;letter-spacing:-.012em;margin:0 0 12px}
 table{width:100%;border-collapse:collapse;font-size:14.5px}
 th{text-align:left;padding:8px 10px;border-bottom:1px solid var(--rule);font:500 10.5px/1.3 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--faint)}
@@ -88,10 +88,10 @@ tbody tr:last-child td{border-bottom:0}
 .n{text-align:right;white-space:nowrap}td.n{font:400 13.5px/1.5 var(--mono);color:var(--ink)}
 .close{position:relative;overflow:hidden;margin-top:28px;border:1px solid var(--line);border-radius:16px;background:var(--sheet);padding:26px 28px}
 .close::before{content:"";position:absolute;inset:0 0 auto;height:4px;background:var(--verified)}
-.close p{margin:10px 0 0;font-size:16px;color:var(--mute)}.close p strong{color:var(--ink);font-weight:600}
+.close p{margin:10px 0 0;font-size:16px;color:var(--mute)}.close p.kicker{margin:0;font-size:12px;color:var(--verified)}.close .cta{margin-top:18px}.close p strong{color:var(--ink);font-weight:600}
 .note{margin:18px 0 0;font-size:13.5px;line-height:1.6;color:var(--faint)}
 @media (max-width:760px){.wrap{padding:0 20px}.bar-top .ro{display:none}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.stat:nth-child(3){padding-left:0;border-left:0}.stat:nth-child(n+3){border-top:1px solid var(--line)}.cols{grid-template-columns:minmax(0,1fr)}}
-@media print{body{background:#fff}.bar-top,.close{-webkit-print-color-adjust:exact;print-color-adjust:exact}main.wrap{padding:24px 0}.wrap{max-width:none;padding:0 18px}a{color:inherit}}
+@media print{@page{margin:12mm}body{background:#fff;font-size:13px}.bar-top,.close,.btn{-webkit-print-color-adjust:exact;print-color-adjust:exact}.bar-top .in{height:40px}main.wrap{padding:14px 0 0}.wrap{max-width:none;padding:0 4px}h1{font-size:27px;margin-top:8px}.meta{font-size:13px;margin-top:10px}.stats{grid-template-columns:repeat(4,minmax(0,1fr));margin-top:18px}.stat{padding:12px 12px 12px 0}.stat+.stat{padding-left:12px;border-left:1px solid var(--line)}.stat:nth-child(n+3){border-top:0}.stat b{font-size:25px}.stat span{font-size:11.5px}.cols{grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:12px;margin-top:14px}.ev{grid-column:1;grid-row:1}.rn{grid-column:1;grid-row:2}.wf{grid-column:2;grid-row:1/span 2}.panel{padding:12px 14px;box-shadow:none;break-inside:avoid}h2{font-size:16px;margin-bottom:6px}table{font-size:12px}td,th{padding:4px 6px}.close{margin-top:12px;padding:12px 16px;break-inside:avoid}.close .cta{margin-top:10px}.close p{font-size:12.5px}.close p.kicker{font-size:10.5px}.btn{height:34px;font-size:13px}.note{font-size:11px;margin-top:10px}a{color:inherit}}
 `;
 
 export function renderBillHtml(b, { generatedAt = new Date().toISOString() } = {}) {
@@ -117,12 +117,12 @@ ${brandBar({ site: e(KIT.site), tag: "CI bill", right: "Read-only, measured from
  <div class="stat"><b>${b.pr.waitHours.toFixed(1)} h</b><span>pull requests spent waiting for checks (${b.pr.pushes} pushes, median ${duration(b.pr.median)})</span></div>
 </section>
 <section class="cols">
- <div class="panel"><h2>By event</h2><table>${head.replace("%s", "Event")}<tbody>${rows(Object.entries(b.byEvent).sort((x, y) => y[1] - x[1]))}</tbody></table></div>
- <div class="panel"><h2>By runner</h2><table>${head.replace("%s", "Runner")}<tbody>${rows(Object.entries(b.byOs))}${b.unpriced ? `<tr><td>Larger or unknown runners (not priced)</td><td class="n">${integer(b.unpriced)}</td><td class="n">${percent(b.unpriced / b.billed)}</td></tr>` : ""}</tbody></table></div>
+ <div class="panel ev"><h2>By event</h2><table>${head.replace("%s", "Event")}<tbody>${rows(Object.entries(b.byEvent).sort((x, y) => y[1] - x[1]))}</tbody></table></div>
+ <div class="panel rn"><h2>By runner</h2><table>${head.replace("%s", "Runner")}<tbody>${rows(Object.entries(b.byOs))}${b.unpriced ? `<tr><td>Larger or unknown runners (not priced)</td><td class="n">${integer(b.unpriced)}</td><td class="n">${percent(b.unpriced / b.billed)}</td></tr>` : ""}</tbody></table></div>
+ <div class="panel wf"><h2>By workflow</h2><table>${head.replace("%s", "Workflow")}<tbody>${rows(b.byWorkflow.slice(0, 8))}</tbody></table>
+<p class="note">Re-runs: ${integer(b.rerunMinutes)} minutes in attempts after the first.${b.rate ? ` Pull-request wait at your rate of ${dollars(b.rate)} an hour: ${dollars(b.pr.engineerCost)}.` : ""}</p></div>
 </section>
-<section class="panel wide"><h2>By workflow</h2><table>${head.replace("%s", "Workflow")}<tbody>${rows(b.byWorkflow.slice(0, 8))}</tbody></table>
-<p class="note">Re-runs: ${integer(b.rerunMinutes)} minutes in attempts after the first.${b.rate ? ` Pull-request wait at your rate of ${dollars(b.rate)} an hour: ${dollars(b.pr.engineerCost)}.` : ""}</p></section>
-<section class="close"><p class="kicker"><span class="bolt"></span>Proof on your own commits</p><p><strong>${e(b.closing)}</strong> ${e(nextStep(b.repo.private))}</p></section>
+<section class="close"><p class="kicker"><span class="bolt"></span>Proof on your own commits</p><p><strong>${e(b.closing)}</strong> ${e(nextStep(b.repo.private, { withLink: false }))}</p><p class="cta"><a class="btn btn-primary" href="${e(offerUrl(b.repo.private, "bill"))}">${b.repo.private ? `Start the free ${KIT.shadowDays}-day shadow audit` : "Add Turbo in shadow mode, free"}${ARROW}</a></p></section>
 <p class="note">Billed minutes round each job up to a whole minute, as GitHub bills them. Dollars use GitHub's list price for standard hosted runners (${e(LIST_PRICE_CHECKED)}, <a href="${LIST_PRICE_SOURCE}">source</a>); a contract may differ. Self-hosted runners are not billed by GitHub and are not counted. Made with the ${e(KIT.name)} ${e(KIT.version)} on ${day(generatedAt)}; this file stays on your machine unless you share it.</p>
 </main></body></html>
 `;
