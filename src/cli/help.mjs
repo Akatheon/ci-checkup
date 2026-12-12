@@ -1,0 +1,25 @@
+import { KIT } from "../config.mjs";
+
+/** Every command the command line takes. The README is checked against this list. */
+export const COMMANDS = ["checkup", "wait-report", "census", "census-diff", "verify-receipt", "bill", "index", "help"];
+
+export const HELP = `${KIT.name} ${KIT.version}
+
+Usage:
+  ci-checkup [owner/repo] [--days 30] [--runs 300] [--test-steps <regex>] [--out <file.html>] [--json] [--no-open]
+      The checkup: where your pull requests' CI wait went, measured from your own GitHub Actions runs. Read-only.
+      With no repository, it checks the one in the current folder (its git remote).
+  ci-checkup census <junit.xml>... [--out census.json]
+      The list of tests a run ran, skipped and failed, from JUnit XML reports.
+  ci-checkup census-diff <base.json> <head.json> [--md]
+      Which tests vanished, were newly skipped or changed count between two censuses.
+  ci-checkup verify-receipt <receipt.json> --public-key <hex>
+      Checks an Akatheon Turbo receipt's signature against your repository's public key, offline.
+  ci-checkup bill <owner/repo> [--days 30] [--rate <hourly cost>] [--out <file.html>] [--pdf]
+      A one-page CI bill: runner minutes by event, workflow and runner; dollars at GitHub's list price for private repositories.
+  ci-checkup index <owner/repo>... [--list projects.txt] [--out index.json]
+      Measured pull-request wait for a list of public repositories.
+
+Reports are written to a ci-checkup folder in your system's temporary folder and opened in your browser (--out chooses the file).
+GitHub access: GH_TOKEN, GITHUB_TOKEN, or your GitHub CLI login (gh auth login). The token is never printed or stored.
+`;

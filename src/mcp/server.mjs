@@ -113,7 +113,7 @@ export async function handle(message) {
       return reply({
         protocolVersion: params?.protocolVersion ?? "2025-06-18",
         capabilities: { tools: {} },
-        serverInfo: { name: "turbo-ci", version: KIT.version },
+        serverInfo: { name: "ci-checkup", version: KIT.version },
         instructions: "Read-only CI measurements for GitHub repositories. Report what was measured; never present a saving as predicted.",
       });
     case "ping":

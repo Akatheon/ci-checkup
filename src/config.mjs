@@ -1,7 +1,8 @@
 /** The names and addresses this kit prints, in one place. */
 export const KIT = {
-  name: "Akatheon Turbo CI kit",
-  version: "0.1.0",
+  name: "CI checkup by Akatheon Turbo",
+  package: "ci-checkup",
+  version: "0.2.0",
   repository: "Akatheon/ci-kit",
   site: "https://turbo.akatheon.com",
   start: "https://turbo.akatheon.com/start",

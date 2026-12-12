@@ -2,28 +2,17 @@
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { defaultReportPath, openInBrowser, shouldOpen, writeFile } from "../src/cli/output.mjs";
-import { KIT } from "../src/config.mjs";
+import { COMMANDS, HELP } from "../src/cli/help.mjs";
+import { repoFromGit } from "../src/cli/repo.mjs";
 
-const HELP = `${KIT.name} ${KIT.version}
 
-Usage:
-  turbo-ci wait-report <owner/repo> [--days 30] [--runs 300] [--test-steps <regex>] [--out <file.html>] [--json] [--md]
-      Where pull-request wait went, measured from the repository's own GitHub Actions runs. Read-only.
-  turbo-ci census <junit.xml>... [--out census.json]
-      The list of tests a run ran, skipped and failed, from JUnit XML reports.
-  turbo-ci census-diff <base.json> <head.json> [--md]
-      Which tests vanished, were newly skipped or changed count between two censuses.
-  turbo-ci verify-receipt <receipt.json> --public-key <hex>
-      Checks a Turbo receipt's signature against your repository's public key, offline.
-  turbo-ci bill <owner/repo> [--days 30] [--out <file.html>] [--pdf]
-      A one-page CI bill for a private repository, at GitHub's list price.
-  turbo-ci index <list.json> [--out index.json]
-      Measured pull-request wait for a list of public repositories.
-
-GitHub access: GH_TOKEN, GITHUB_TOKEN, or your GitHub CLI login (gh auth login). The token is never printed or stored.
-`;
-
-const [command, ...rest] = process.argv.slice(2);
+const argv = process.argv.slice(2);
+// The checkup is the default: no command, a repository, or an option all run it.
+const first = argv[0];
+const isCommand = first !== undefined && COMMANDS.includes(first);
+const isHelp = first === "--help" || first === "-h";
+const command = isHelp ? "help" : isCommand ? first : "checkup";
+const rest = isCommand ? argv.slice(1) : argv;
 
 function opts(spec) {
   return parseArgs({ args: rest, allowPositionals: true, options: spec });
@@ -38,6 +27,7 @@ const write = writeFile;
 
 async function main() {
   switch (command) {
+    case "checkup":
     case "wait-report": {
       const { values, positionals } = opts({
         days: { type: "string", default: "30" },
@@ -48,11 +38,16 @@ async function main() {
         md: { type: "boolean", default: false },
         "no-open": { type: "boolean", default: false },
       });
-      if (!positionals[0]) throw new Error("Give a repository: turbo-ci wait-report owner/repo");
+      const target = positionals[0] ?? (await repoFromGit());
+      if (!target) {
+        throw new Error(
+          "No GitHub repository here. Run it inside a repository's folder, or name one:\n  npx ci-checkup fastapi/fastapi",
+        );
+      }
       const { measureRepository } = await import("../src/report/generate.mjs");
       const { renderHtml } = await import("../src/report/html.mjs");
       const { renderMarkdown } = await import("../src/report/markdown.mjs");
-      const { summary, requests } = await measureRepository(positionals[0], {
+      const { summary, requests } = await measureRepository(target, {
         days: Number(values.days),
         maxRuns: Number(values.runs),
         testSteps: values["test-steps"],
@@ -105,10 +100,7 @@ async function main() {
       await runIndex(rest);
       return;
     }
-    case undefined:
     case "help":
-    case "--help":
-    case "-h":
       process.stdout.write(HELP);
       return;
     default:

@@ -76,7 +76,7 @@ export async function runIndex(args) {
     },
   });
   const list = values.list ? readList(readFileSync(values.list, "utf8")) : positionals.map((p) => ({ repo: parseRepo(p), runner: null }));
-  if (!list.length) throw new Error("Give repositories, or --list a file of them: turbo-ci index --list projects.txt");
+  if (!list.length) throw new Error("Give repositories, or --list a file of them: ci-checkup index --list projects.txt");
   const client = createClient({ token: await resolveToken() });
   const projects = [];
   const skipped = [];

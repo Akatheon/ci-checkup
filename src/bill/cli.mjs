@@ -42,7 +42,7 @@ export async function runBill(args) {
     },
   });
   const fullName = parseRepo(positionals[0]);
-  if (!fullName) throw new Error("Give a repository: turbo-ci bill owner/repo");
+  if (!fullName) throw new Error("Give a repository: ci-checkup bill owner/repo");
   // With a GitHub App (--app-id and --app-key, the path of its private key), the bill reads as the app's installation.
   const appId = values["app-id"] ?? process.env.AKATHEON_APP_ID;
   const appKey = values["app-key"] ?? process.env.AKATHEON_APP_KEY_FILE;

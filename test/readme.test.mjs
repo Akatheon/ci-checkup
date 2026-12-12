@@ -1,0 +1,33 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { COMMANDS, HELP } from "../src/cli/help.mjs";
+
+const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
+const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+const plugin = JSON.parse(readFileSync(new URL("../.claude-plugin/plugin.json", import.meta.url), "utf8"));
+const market = JSON.parse(readFileSync(new URL("../.claude-plugin/marketplace.json", import.meta.url), "utf8"));
+
+test("every command the README shows is one the command line takes, with options its help lists", () => {
+  const uses = [...readme.matchAll(/(?:npx (?:-y )?)?ci-checkup(?:@latest)? ([^\s`|]+)((?: [^`\n|]*)?)/g)];
+  assert.ok(uses.length >= 5);
+  for (const [, word, tail] of uses) {
+    const isRepo = word.includes("/") || word.startsWith("-") || word === "<command>";
+    assert.ok(isRepo || COMMANDS.includes(word), `README runs an unknown command: ci-checkup ${word}`);
+    for (const [option] of `${word} ${tail}`.matchAll(/--[a-z][a-z-]*/g)) {
+      if (option === "--marketplace") continue; // the plugin install line, not this command line
+      assert.ok(HELP.includes(option), `README uses ${option}, which --help does not list`);
+    }
+  }
+});
+
+test("one name everywhere: the package, its commands, the plugin and the marketplace entry", () => {
+  assert.equal(pkg.name, "ci-checkup");
+  assert.deepEqual(Object.keys(pkg.bin).sort(), ["ci-checkup", "ci-checkup-mcp"]);
+  assert.equal(plugin.name, "ci-checkup");
+  assert.equal(market.plugins[0].name, plugin.name);
+  assert.equal(market.plugins[0].version, plugin.version);
+  assert.equal(plugin.version, pkg.version);
+  assert.equal(market.renames["turbo-ci"], "ci-checkup");
+  assert.equal(plugin.mcpServers, undefined, "the plugin starts no server by default");
+});

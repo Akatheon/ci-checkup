@@ -33,7 +33,7 @@ const ADDRESSES = new Set(["hello@akatheon.com", "200717486+beaveriseinc@users.n
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
 const PER_TEST_RECEIPT = /\b(?:receipts? per (?:skipped )?test|a (?:signed )?receipt for (?:every|each) (?:skipped )?(?:test|skip)|proof per skip|skip receipts?)\b/gi;
 const EXT = new Set([".mjs", ".js", ".md", ".json", ".yml", ".yaml", ".html", ".txt", ".svg"]);
-const SKIP = new Set(["node_modules", ".git", "sealed.json", "ci-wait-report"]);
+const SKIP = new Set(["node_modules", ".git", "sealed.json"]);
 
 function walk(path) {
   if (!existsSync(path)) return [];

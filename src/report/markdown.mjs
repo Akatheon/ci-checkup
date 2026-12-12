@@ -8,7 +8,7 @@ export function renderMarkdown(summary) {
   const s = summary;
   const total = Object.values(s.path).reduce((a, b) => a + b, 0);
   const lines = [];
-  lines.push(`## Where pull-request wait went: ${s.repo.name}`);
+  lines.push(`## CI checkup: ${s.repo.name}`);
   lines.push("");
   lines.push(`${s.wait.n} ${s.wait.basis}${s.wait.others.n ? ` (and ${s.wait.others.n} that ran none, median ${duration(s.wait.others.median)})` : ""}, from ${s.window.runsRead} pull-request runs, ${day(s.window.since)} to ${day(s.window.until)}. Read-only, measured.`);
   lines.push("");
@@ -22,7 +22,10 @@ export function renderMarkdown(summary) {
       ? `| Runner minutes (GitHub list price) | ${integer(s.minutes.billed)} (${dollars(s.minutes.dollars)}) |`
       : `| Runner minutes | ${integer(s.minutes.billed)} |`,
   );
+  lines.push(`| Failed pushes | ${s.wait.failedPushes} of ${s.wait.n} |`);
   lines.push(`| Re-runs | ${s.reruns.runs} ${s.reruns.runs === 1 ? "run" : "runs"}, ${integer(s.reruns.minutes)} minutes after the first attempt |`);
+  const lane = s.machineWait.byLane?.[0];
+  if (lane) lines.push(`| Waiting for a machine | half of jobs within ${duration(s.machineWait.median)}; slowest 10% ${duration(s.machineWait.p90)} or more; slowest lane ${lane.lane} (${duration(lane.p90)}) |`);
   lines.push("");
   if (total > 0) {
     lines.push("The slowest path, added up: " + SEGMENTS.filter((g) => s.path[g.key] > 0).map((g) => `${g.label.toLowerCase()} ${percent(s.path[g.key] / total)}`).join(", ") + ".");

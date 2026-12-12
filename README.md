@@ -1,32 +1,50 @@
-# Akatheon Turbo CI kit
+# ci-checkup
 
-Read-only tools that show where your pull requests' CI wait goes, measured from your own GitHub Actions runs, and prove on every pull request that every test still ran.
+A free CI checkup for GitHub Actions. One command shows where your pull requests' wait went, measured from your own runs, with every number linked to the run it came from.
+
+```bash
+npx ci-checkup
+```
+
+Run it in a repository's folder, or name any repository: `npx ci-checkup fastapi/fastapi`. It reads the newest 300 pull-request runs of the last 30 days with your `gh` login or `GH_TOKEN`, writes a one-page report outside your repository and opens it in your browser.
+
+**In Claude Code**, paste this:
+
+```text
+Run `npx -y ci-checkup@latest` here, show me the three findings that cost us most, then offer to fix the first one.
+```
+
+Or install the plugin and run `/ci-checkup:run`:
+
+```bash
+claude plugin install ci-checkup --marketplace Akatheon/ci-kit
+```
 
 | Tool | What it answers | How you run it |
 |---|---|---|
-| **CI wait report** | How long do pull requests wait for checks, and how much of that is test steps? | `npx @akatheon/ci-kit wait-report owner/repo`, or `/turbo-ci:ci-wait-report` in Claude Code |
+| **The checkup** | How long do pull requests wait for checks, where does the wait go, how many pushes failed or were re-run? | `npx ci-checkup`, or `/ci-checkup:run` in Claude Code |
 | **Every test ran?** | Did any test that ran on `main` silently stop running on this pull request? | A GitHub Action after your test step |
-| **Turbo receipts checked** | Is each Akatheon Turbo receipt in this run signed with our key and unchanged? | A GitHub Action, or `turbo-ci verify-receipt` offline |
-| **CI bill** | What did CI cost this month, by event, workflow and runner? | `turbo-ci bill owner/repo --pdf` |
-| **PR wait index** | How do public projects compare? | `turbo-ci index --list projects.txt` |
-| **MCP server** | The same answers for any coding agent | `turbo-ci-mcp` |
+| **Turbo receipts checked** | Is each Akatheon Turbo receipt in this run signed with our key and unchanged? | A GitHub Action, or `ci-checkup verify-receipt` offline |
+| **CI bill** | What did CI cost this month, by event, workflow and runner? | `ci-checkup bill owner/repo --pdf` |
+| **PR wait index** | How do public projects compare? | `ci-checkup index --list projects.txt` |
+| **MCP server** | The same answers for any coding agent | `ci-checkup-mcp` |
 
 The measuring tools are read-only: they trigger no run, open no pull request and change nothing in your repository, and their reports are files on your machine until you share them. The two setup skills (`every-test-ran`, `turbo-shadow-setup`) edit a workflow only after showing you the change and asking. No figure is a forecast: every number is measured from GitHub's own run records and links to the runs it came from.
 
-## CI wait report
+## The checkup
 
 ```bash
-npx @akatheon/ci-kit wait-report fastapi/fastapi
+npx ci-checkup fastapi/fastapi
 ```
 
-It reads the newest 300 pull-request runs of the last 30 days (about one GitHub request per run, with your `gh` login or `GH_TOKEN`) and writes a one-page HTML report:
+The report shows:
 
 - the median pull-request wait and the slowest 10%, each linked to its run;
 - where the wait went on its slowest path: waiting for a machine, steps before the tests, test steps, steps after, jobs that ran no tests;
-- the slowest jobs, runner minutes and re-runs;
-- for private repositories, the minutes at GitHub's list price.
+- failed pushes, re-runs, the slowest jobs and the slowest runner lane;
+- runner minutes, and for private repositories the minutes at GitHub's list price.
 
-Options: `--days`, `--runs`, `--out`, `--json`, `--md`, and `--test-steps "<regex>"` when your test steps have names the default misses. The report lists the step names it counted as tests, so you can check.
+Options: `--days`, `--runs`, `--out`, `--json`, `--no-open`, and `--test-steps "<regex>"` when your test steps have names the default misses. The report lists the step names it counted as tests, so you can check.
 
 ## Every test ran?
 
@@ -92,7 +110,7 @@ Upload each test job's receipt as an artifact named `receipt-<job>`. The check f
 Offline:
 
 ```bash
-turbo-ci verify-receipt receipt.json --public-key <64 hex characters>
+ci-checkup verify-receipt receipt.json --public-key <64 hex characters>
 ```
 
 Always check against your own key, never the key inside the receipt.
@@ -100,7 +118,7 @@ Always check against your own key, never the key inside the receipt.
 ## CI bill
 
 ```bash
-turbo-ci bill your-org/your-repo --days 30 --pdf
+ci-checkup bill your-org/your-repo --days 30 --pdf
 ```
 
 One printable page: runner minutes by event, workflow and runner, dollars at GitHub's list price for private repositories, the share of job time in test steps, re-run minutes, and the hours pull requests spent waiting (in dollars only if you pass `--rate`, your hourly cost). A team that would rather not use a personal token can install a GitHub App with read-only Actions access ([app/manifest.json](app/manifest.json)) and pass `--app-id` and `--app-key <private key file>`.
@@ -109,15 +127,15 @@ One printable page: runner minutes by event, workflow and runner, dollars at Git
 
 ```text
 /plugin marketplace add Akatheon/ci-kit
-/plugin install turbo-ci@akatheon
+/plugin install ci-checkup@akatheon
 ```
 
-Skills: `ci-wait-report`, `every-test-ran`, `verify-receipts`, and `turbo-shadow-setup` (adds Akatheon Turbo in shadow mode, where every test still runs, after showing you the file). The plugin also starts the MCP server. The skills follow the open Agent Skills format, so other agents that read `SKILL.md` can use them too.
+Skills: `run` (the checkup), `every-test-ran`, `verify-receipts`, and `turbo-shadow-setup` (adds Akatheon Turbo in shadow mode, where every test still runs, after showing you the file). The skills follow the open Agent Skills format, so other agents that read `SKILL.md` can use them too. Installed as `turbo-ci` before? It moves to the new name by itself.
 
 ## MCP server
 
 ```json
-{ "mcpServers": { "turbo-ci": { "command": "npx", "args": ["-y", "-p", "@akatheon/ci-kit", "turbo-ci-mcp"] } } }
+{ "mcpServers": { "ci-checkup": { "command": "npx", "args": ["-y", "-p", "ci-checkup", "ci-checkup-mcp"] } } }
 ```
 
 Tools: `ci_wait_report`, `test_census_diff`, `verify_turbo_receipt`, and `turbo_savings`, which does not predict a saving: it returns the measured share of wait in test steps and how a 14-day shadow run measures the rest.
@@ -134,7 +152,7 @@ Every definition lives in one place, [src/core/metrics.mjs](src/core/metrics.mjs
 
 ## Requirements and privacy
 
-Node.js 20 or later, no dependencies. Run any command with `npx @akatheon/ci-kit <command>`, or install once with `npm install -g @akatheon/ci-kit` to get `turbo-ci` and `turbo-ci-mcp`. The GitHub token is read from `GH_TOKEN`, `GITHUB_TOKEN` or `gh auth token`, kept in memory and never printed or written. The tools talk only to the GitHub API.
+Node.js 20 or later, no dependencies. Run any command with `npx ci-checkup <command>`, or install once with `npm install -g ci-checkup` to get `ci-checkup` and `ci-checkup-mcp`. Formerly published as `@akatheon/ci-kit`. The GitHub token is read from `GH_TOKEN`, `GITHUB_TOKEN` or `gh auth token`, kept in memory and never printed or written. The tools talk only to the GitHub API.
 
 ## Licence
 

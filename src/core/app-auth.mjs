@@ -19,7 +19,7 @@ export function appJwt({ appId, privateKeyPem, now = Date.now() }) {
 
 /** An installation token for one repository's installation. */
 export async function installationToken({ appId, privateKeyPem, repository, baseUrl = process.env.GITHUB_API_URL || "https://api.github.com", fetchImpl = globalThis.fetch }) {
-  const headers = { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", "user-agent": "akatheon-ci-kit", authorization: `Bearer ${appJwt({ appId, privateKeyPem })}` };
+  const headers = { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", "user-agent": "ci-checkup", authorization: `Bearer ${appJwt({ appId, privateKeyPem })}` };
   const found = await fetchImpl(`${baseUrl}/repos/${repository}/installation`, { headers });
   if (!found.ok) throw new Error(`The app is not installed on ${repository} (GitHub answered ${found.status}).`);
   const { id } = await found.json();

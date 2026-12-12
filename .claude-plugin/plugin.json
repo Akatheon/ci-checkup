@@ -1,7 +1,7 @@
 {
-  "name": "turbo-ci",
-  "version": "0.1.0",
-  "description": "Read-only CI tools for GitHub Actions. Start with /turbo-ci:ci-wait-report: a one-page report of where your pull requests' wait went, every number linked to its runs. Then check by name that every test still runs, and verify Turbo receipts offline.",
+  "name": "ci-checkup",
+  "version": "0.2.0",
+  "description": "A free CI checkup for GitHub Actions. Run /ci-checkup:run: where your pull requests' wait went, measured from your own runs, every number linked to its run. Then check by name that every test still runs, and verify Akatheon Turbo receipts offline.",
   "author": {
     "name": "Akatheon",
     "url": "https://turbo.akatheon.com"
@@ -11,20 +11,13 @@
   "license": "MIT",
   "keywords": [
     "ci",
+    "ci-checkup",
     "github-actions",
     "pull-request-wait",
     "tests",
     "receipts",
     "agent-skills"
   ],
-  "mcpServers": {
-    "turbo-ci": {
-      "command": "node",
-      "args": [
-        "${CLAUDE_PLUGIN_ROOT}/cli/turbo-ci-mcp.mjs"
-      ]
-    }
-  },
   "icon": ".claude-plugin/icon.png",
   "network": {
     "hosts": [

@@ -31,7 +31,7 @@ test("verify-receipts: genuine receipts pass, a changed byte fails, the wrong ke
 
 test("mcp: lists its tools and never predicts a saving", async () => {
   const init = await handle({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18" } });
-  assert.equal(init.result.serverInfo.name, "turbo-ci");
+  assert.equal(init.result.serverInfo.name, "ci-checkup");
   assert.equal(await handle({ jsonrpc: "2.0", method: "notifications/initialized" }), null);
   const list = await handle({ jsonrpc: "2.0", id: 2, method: "tools/list" });
   assert.deepEqual(list.result.tools.map((t) => t.name), TOOLS.map((t) => t.name));

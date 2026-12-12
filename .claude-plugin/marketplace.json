@@ -1,18 +1,21 @@
 {
   "name": "akatheon",
-  "description": "Akatheon's read-only CI tools for GitHub Actions: where pull-request wait goes, whether every test still ran, and offline checks of Turbo receipts.",
+  "description": "Akatheon's free CI tools for GitHub Actions: a CI checkup of where pull-request wait goes, a check that every test still ran, and offline checks of Akatheon Turbo receipts.",
   "owner": {
     "name": "Akatheon",
     "url": "https://turbo.akatheon.com"
   },
   "plugins": [
     {
-      "name": "turbo-ci",
+      "name": "ci-checkup",
       "source": "./",
-      "description": "Start with /turbo-ci:ci-wait-report: where your pull requests' wait went, measured from your own GitHub Actions runs.",
-      "version": "0.1.0",
+      "description": "Run /ci-checkup:run: where your pull requests' wait went, measured from your own GitHub Actions runs.",
+      "version": "0.2.0",
       "license": "MIT",
       "homepage": "https://turbo.akatheon.com"
     }
-  ]
+  ],
+  "renames": {
+    "turbo-ci": "ci-checkup"
+  }
 }

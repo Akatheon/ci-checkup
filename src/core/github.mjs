@@ -40,7 +40,7 @@ export function nextLink(header) {
   return null;
 }
 
-export function createClient({ token = null, baseUrl = "https://api.github.com", fetchImpl = globalThis.fetch, userAgent = "akatheon-ci-kit" } = {}) {
+export function createClient({ token = null, baseUrl = "https://api.github.com", fetchImpl = globalThis.fetch, userAgent = "ci-checkup" } = {}) {
   let requests = 0;
   let remaining = null;
   let resetAt = null;

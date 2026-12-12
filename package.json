@@ -1,13 +1,12 @@
 {
-  "name": "@akatheon/ci-kit",
-  "version": "0.1.0",
-  "description": "Measure where pull-request wait goes, check that every test ran, and verify Turbo receipts offline. Read-only tools for GitHub Actions, with no dependencies.",
+  "name": "ci-checkup",
+  "version": "0.2.0",
+  "description": "A free CI checkup for GitHub Actions: where your pull requests' wait went, measured from your own runs, every number linked to its run. Plus a check that every test still ran, and offline checks of Akatheon Turbo receipts. Read-only, no dependencies.",
   "license": "MIT",
   "type": "module",
   "bin": {
-    "ci-kit": "cli/turbo-ci.mjs",
-    "turbo-ci": "cli/turbo-ci.mjs",
-    "turbo-ci-mcp": "cli/turbo-ci-mcp.mjs"
+    "ci-checkup": "cli/ci-checkup.mjs",
+    "ci-checkup-mcp": "cli/ci-checkup-mcp.mjs"
   },
   "files": [
     "cli",
@@ -29,11 +28,14 @@
   "homepage": "https://turbo.akatheon.com",
   "keywords": [
     "ci",
+    "ci-checkup",
     "github-actions",
     "pull-request",
+    "ci-wait",
     "tests",
-    "mcp",
-    "claude-code"
+    "flaky-tests",
+    "claude-code",
+    "mcp"
   ],
   "repository": {
     "type": "git",
