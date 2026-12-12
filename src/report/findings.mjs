@@ -43,20 +43,22 @@ export function findings(summary) {
       label: "Machines",
       title:
         lanes.length > 1
-          ? `The slowest 10% of ${lane.lane} jobs waited ${duration(lane.p90)} or more for a machine`
-          : `The slowest 10% of jobs waited ${duration(lane.p90)} or more for a machine`,
-      detail: `Half of all jobs got one within ${duration(s.machineWait.median)}. The wait before a runner starts is time no step can make faster.`,
+          ? `The slowest 10% of ${lane.lane} jobs sat queued ${duration(lane.p90)} or more before starting`
+          : `The slowest 10% of jobs sat queued ${duration(lane.p90)} or more before starting`,
+      detail: `Half of all jobs started within ${duration(s.machineWait.median)}. Queued time comes from runner supply and concurrency limits, before any step runs.`,
       url: "#runners",
       link: "See every runner lane",
     });
   }
-  if (s.wait.n >= 5 && s.wait.failedPushes / s.wait.n >= 0.1) {
+  const failedTests = s.wait.failedTestPushes ?? 0;
+  if (s.wait.n >= 5 && failedTests / s.wait.n >= 0.1) {
+    const other = s.wait.failedPushes - failedTests;
     out.push({
       key: "failures",
       tone: "broken",
       label: "Failures",
-      title: `${s.wait.failedPushes} of ${s.wait.n} pushes failed (${percent(s.wait.failedPushes / s.wait.n)})`,
-      detail: "Each failed push means a fix and another full wait. Counted on the first attempt.",
+      title: `${failedTests} of ${s.wait.n} pushes failed in a test job (${percent(failedTests / s.wait.n)})`,
+      detail: `Each one meant a fix and another full wait. Counted on each push's first attempt.${other > 0 ? ` ${other} more failed another check.` : ""}`,
       url: "#pushes",
       link: "See the pushes",
     });

@@ -22,7 +22,7 @@ export function renderMarkdown(summary) {
       ? `| Runner minutes (GitHub list price) | ${integer(s.minutes.billed)} (${dollars(s.minutes.dollars)}) |`
       : `| Runner minutes | ${integer(s.minutes.billed)} |`,
   );
-  lines.push(`| Failed pushes | ${s.wait.failedPushes} of ${s.wait.n} |`);
+  lines.push(`| Failed pushes (first attempt) | ${s.wait.failedTestPushes ?? 0} of ${s.wait.n} in a test job, ${s.wait.failedPushes} in any check |`);
   lines.push(`| Re-runs | ${s.reruns.runs} ${s.reruns.runs === 1 ? "run" : "runs"}, ${integer(s.reruns.minutes)} minutes after the first attempt |`);
   const lane = s.machineWait.byLane?.[0];
   if (lane) lines.push(`| Waiting for a machine | half of jobs within ${duration(s.machineWait.median)}; slowest 10% ${duration(s.machineWait.p90)} or more; slowest lane ${lane.lane} (${duration(lane.p90)}) |`);

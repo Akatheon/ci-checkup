@@ -50,6 +50,11 @@ test("test steps: default pattern, exclusions, and a team's own pattern", () => 
   assert.equal(isTest("setup-playwright"), false);
   assert.equal(isTest("Run tests and cache results"), true);
   assert.equal(isTest("Test Browser (playwright)"), true);
+  // A script path is not an action, and a runner's own flags are not setup.
+  assert.equal(isTest("Run tests/run.sh"), true);
+  assert.equal(isTest("Run npx vitest --browser"), true);
+  assert.equal(isTest("Run jest --no-cache"), true);
+  assert.equal(isTest("Run ./scripts/setup-db"), false);
   const custom = testStepClassifier("^check$");
   assert.equal(custom("check"), true);
   assert.equal(custom("Run unit tests"), false);

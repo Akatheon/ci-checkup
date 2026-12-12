@@ -38,7 +38,7 @@ const RUNS_TESTS = /\b(tests?|testing|specs?|e2e|pytest|py\.test|unittest|tox|no
  */
 export function stepLabel(name) {
   const n = String(name ?? "").trim();
-  const m = n.match(/^Run\s+([\w.-]+\/[\w./-]+?)(?:@\S+)?$/);
+  const m = n.match(/^Run\s+([\w.-]+\/[\w./-]+?)@\S+$/) || n.match(/^Run\s+(\.\/[\w./-]+)$/);
   if (!m) return n;
   const segments = m[1].split("/").filter(Boolean);
   return segments[segments.length - 1] ?? n;
@@ -53,8 +53,10 @@ export function testStepClassifier(custom) {
   return (name) => {
     const n = stepLabel(name);
     if (!DEFAULT_TEST_STEP.test(n) || NOT_A_TEST_STEP.test(n)) return false;
-    // "Playwright install deps" names a test tool and prepares it: not a test step. "Run tests and cache" runs tests.
-    if (PREPARING.test(n) && !RUNS_TESTS.test(n)) return false;
+    // "Playwright install deps" names a test tool and prepares it: not a test step. "Run tests and cache" runs tests,
+    // and so does "jest --no-cache": a command's own flags say nothing about preparing.
+    const words = n.replace(/(^|\s)--?[\w-]+(=\S*)?/g, " ");
+    if (PREPARING.test(words) && !RUNS_TESTS.test(words)) return false;
     return true;
   };
 }
@@ -184,7 +186,11 @@ export function measurePush(push, isTest) {
   const wait = seconds(start, at(last.completed_at));
   const path = splitPath(chain, start, wait, isTest);
   const pr = runs.find((r) => r.pull_requests?.length)?.pull_requests?.[0]?.number ?? null;
-  const failed = runs.some((r) => r.conclusion === "failure" || r.conclusion === "timed_out");
+  // Results of the first attempt, the one whose wait is measured: any failing job, and a failing job in a run that ran tests.
+  const failing = (j) => j.conclusion === "failure" || j.conclusion === "timed_out";
+  const failed = jobs.some(failing);
+  const testRuns = new Set(runs.filter((r) => ranTestStep(r)).map((r) => r.id));
+  const failedTests = jobs.some((j) => failing(j) && testRuns.has(j._run.id));
   const ranTests = jobs.some((j) => (j.steps ?? []).some((st) => isTest(st.name) && seconds(at(st.started_at), at(st.completed_at)) > 0));
   return {
     sha: push.sha,
@@ -193,6 +199,7 @@ export function measurePush(push, isTest) {
     startedAt: new Date(start).toISOString(),
     wait,
     failed,
+    failedTests,
     path,
     chain: chain.map((j) => ({ name: j.name, workflow: j._run.name, url: j.html_url })),
     lastJob: { name: last.name, url: last.html_url, workflow: last._run.name },
@@ -319,6 +326,7 @@ export function summarize({ repo, runs, since, until, testSteps, maxRuns }) {
       medianPush: medianPush ? { sha: medianPush.sha, url: medianPush.url, wait: medianPush.wait } : null,
       p90Push: p90Push ? { sha: p90Push.sha, url: p90Push.url, wait: p90Push.wait } : null,
       failedPushes: basis.filter((p) => p.failed).length,
+      failedTestPushes: basis.filter((p) => p.failedTests).length,
     },
     path,
     testShare,

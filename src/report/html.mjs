@@ -148,6 +148,7 @@ a.kpi:hover{background:var(--slate2)}
 .legend i{width:11px;height:11px;border-radius:3px;flex:none;box-shadow:inset 0 0 0 1px rgba(255,255,255,.18)}
 .legend b{margin-left:auto;font:600 13px var(--mono);color:var(--ink)}
 .legend .is-tests,.legend .is-tests b{color:var(--cyan)}
+.fine{margin:16px 0 0;color:var(--mute);font-size:12.5px}
 main.wrap{padding-top:34px;padding-bottom:10px}
 h2{font-size:17px;letter-spacing:-.01em;margin:0 0 12px}
 .findings ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
@@ -221,7 +222,7 @@ footer{padding:26px 0 40px;color:var(--soft);font-size:12.5px}
   </div>
   <div class="hero">
    <h1>Pull requests on ${link(s.repo.url, e(s.repo.name), "repo")} waited a median <span class="num">${duration(s.wait.median)}</span> for CI.</h1>
-   <p>The slowest 10% waited ${duration(s.wait.p90)} or more${s.testShare !== null ? `, and ${percent(s.testShare)} of the wait was test steps` : ""}. Measured over ${s.wait.n} ${e(s.wait.basis)}${s.wait.others.n ? ` (and ${s.wait.others.n} that ran none, median ${duration(s.wait.others.median)})` : ""}, from ${s.window.runsRead} pull-request runs${s.window.maxRuns && s.window.runsRead >= s.window.maxRuns ? ` (the newest ${s.window.maxRuns})` : ""}.${excluded ? ` Left out: ${excluded}.` : ""}${enough ? "" : " Fewer than 5 pushes: read the figures as examples, not a median you can rely on."}</p>
+   <p>The slowest 10% waited ${duration(s.wait.p90)} or more${s.testShare !== null ? `, and ${percent(s.testShare)} of the wait was test steps` : ""}. Measured over ${s.wait.n} ${e(s.wait.basis)}, from ${s.window.runsRead} pull-request runs${s.window.maxRuns && s.window.runsRead >= s.window.maxRuns ? ` (the newest ${s.window.maxRuns})` : ""}.${enough ? "" : " Fewer than 5 pushes: read the figures as examples, not a median you can rely on."}</p>
   </div>
   <section class="kpis" aria-label="Headline figures">
    ${link(s.wait.medianPush?.url, `<b>${duration(s.wait.median)}</b><span>median pull-request wait</span>`, "kpi")}
@@ -232,6 +233,7 @@ footer{padding:26px 0 40px;color:var(--soft);font-size:12.5px}
   <section class="wait">
    <h2>Where the wait went: the slowest path of every push, added up</h2>
    ${pathBar(s)}
+   ${s.wait.others.n || excluded ? `<p class="fine">${s.wait.others.n ? `Also measured: ${s.wait.others.n} ${s.wait.others.n === 1 ? "push" : "pushes"} that ran no tests, median ${duration(s.wait.others.median)}. ` : ""}${excluded ? `Left out: ${excluded}.` : ""}</p>` : ""}
   </section>
  </div>
 </header>
@@ -243,7 +245,7 @@ footer{padding:26px 0 40px;color:var(--soft);font-size:12.5px}
   <section class="card" id="jobs">
    <h2>Slowest jobs</h2>
    <div class="scroll"><table class="jobs"><thead><tr><th>Workflow / job</th><th class="n">Median</th><th class="n">Slowest 10%</th><th class="n runs">Runs</th></tr></thead><tbody>${topJobs}</tbody></table></div>
-   <p class="note">Re-runs: ${s.reruns.runs} ${s.reruns.runs === 1 ? "run" : "runs"}, ${integer(s.reruns.minutes)} runner minutes in attempts after the first. Failed pushes: ${s.wait.failedPushes} of ${s.wait.n}.</p>
+   <p class="note">Re-runs: ${s.reruns.runs} ${s.reruns.runs === 1 ? "run" : "runs"}, ${integer(s.reruns.minutes)} runner minutes in attempts after the first. Failed on the first attempt: ${s.wait.failedTestPushes ?? 0} of ${s.wait.n} pushes in a test job, ${s.wait.failedPushes} in any check.</p>
   </section>
   <section class="card" id="runners">
    <h2>Runner lanes: waiting for a machine</h2>

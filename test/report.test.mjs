@@ -10,7 +10,7 @@ function summary(overrides = {}) {
     window: { since: "2026-12-01T00:00:00Z", until: "2026-12-12T00:00:00Z", runsRead: 40, maxRuns: 300 },
     pushes: [],
     excluded: {},
-    wait: { n: 20, basis: "pushes that ran tests", others: { n: 0, median: null }, median: 300, p90: 900, medianPush: { url: "https://x/1" }, p90Push: { url: "https://x/2" }, failedPushes: 5 },
+    wait: { n: 20, basis: "pushes that ran tests", others: { n: 0, median: null }, median: 300, p90: 900, medianPush: { url: "https://x/1" }, p90Push: { url: "https://x/2" }, failedPushes: 5, failedTestPushes: 3 },
     path: { before: 0, machine: 100, setup: 100, tests: 400, after: 0, nontest: 400, other: 0 },
     testShare: 0.4,
     testStepsCounted: [{ name: "Run tests", n: 20 }],
@@ -28,7 +28,7 @@ test("findings come from measured figures, each with a link, and only past their
   const keys = findings(summary()).map((f) => f.key);
   assert.deepEqual(keys, ["tail", "tests", "machines", "failures", "reruns", "nontest"]);
   for (const f of findings(summary())) assert.ok(f.url && f.title && f.detail);
-  const quiet = summary({ testShare: 0.05, wait: { ...summary().wait, failedPushes: 0 }, reruns: { runs: 0, minutes: 0 }, machineWait: { median: 2, p90: 10, n: 9, byLane: [{ lane: "Linux", n: 9, median: 2, p90: 10 }] }, path: { ...summary().path, nontest: 0 } });
+  const quiet = summary({ testShare: 0.05, wait: { ...summary().wait, failedPushes: 1, failedTestPushes: 1 }, reruns: { runs: 0, minutes: 0 }, machineWait: { median: 2, p90: 10, n: 9, byLane: [{ lane: "Linux", n: 9, median: 2, p90: 10 }] }, path: { ...summary().path, nontest: 0 } });
   assert.deepEqual(findings(quiet).map((f) => f.key), ["tail"]);
   assert.equal(findings(summary({ wait: { ...summary().wait, n: 0 } })).length, 0);
 });
