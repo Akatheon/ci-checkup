@@ -52,3 +52,11 @@ test("bill: a public repository shows minutes, never dollars", () => {
   assert.equal(b.pr.engineerCost, null);
   assert.match(renderBillHtml(b), /does not bill standard runners/);
 });
+
+test("bill: the same look as the checkup, offline", () => {
+  const repo = { full_name: "o/r", private: false, html_url: "https://github.com/o/r" };
+  const html = renderBillHtml(billSummary({ repo, runs, since: "2026-11-30T00:00:00Z", until: "2026-12-07T00:00:00Z" }));
+  assert.match(html, /font-family:"Fraunces";src:url\(data:font\/woff2;base64,/);
+  assert.match(html, /class="bar-top"/);
+  assert.doesNotMatch(html, /<(script|link|img)\b/i);
+});

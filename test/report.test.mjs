@@ -55,3 +55,21 @@ test("the report loads nothing from the network and shows at most ten pushes bef
   assert.match(html, /Show all 14 pushes/);
   assert.equal((html.match(/<tr><td class="nowrap">/g) ?? []).length, 24); // ten slowest, then all fourteen inside "show all"
 });
+
+test("the report wears Turbo's look offline: its three faces embedded, the pipe drawing in both layouts", () => {
+  const html = renderHtml(summary());
+  for (const family of ["Fraunces", "Geist", "Geist Mono"]) assert.match(html, new RegExp(`font-family:"${family}";src:url\\(data:font/woff2;base64,[A-Za-z0-9+/]{1000,}`));
+  assert.match(html, /<div class="fig-wide"><svg[^>]*viewBox="0 0 1920 1040"/);
+  assert.match(html, /<div class="fig-tall"><svg[^>]*viewBox="0 0 1080 1520"/);
+  assert.match(html, /--paper:#f5f1e8/);
+  assert.doesNotMatch(html, /[\u2013\u2014]/);
+  // The drawing prints no repository or job name, only measured figures and fixed labels.
+  const figure = html.slice(html.indexOf('<figure class="fig">'), html.indexOf("</figure>"));
+  assert.ok(!figure.includes("o/r"));
+});
+
+test("a report with no slowest path to draw leaves the drawing and the bar out", () => {
+  const html = renderHtml(summary({ path: { before: 0, machine: 0, setup: 0, tests: 0, after: 0, nontest: 0, other: 0 } }));
+  assert.doesNotMatch(html, /<figure class="fig">/);
+  assert.doesNotMatch(html, /id="wait"/);
+});

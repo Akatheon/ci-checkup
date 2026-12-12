@@ -3,6 +3,7 @@ import { day, dollars, duration, escapeHtml as e, integer, percent } from "../co
 import { billedMinutes, closingLine, summarize, testStepClassifier } from "../core/metrics.mjs";
 import { LIST_PRICE_CHECKED, LIST_PRICE_SOURCE, runnerPrice } from "../core/pricing.mjs";
 import { sum } from "../core/stats.mjs";
+import { baseCss, brandBar } from "../report/brand.mjs";
 
 /**
  * A one-page CI bill: the window's runner minutes by event, workflow and runner, dollars at GitHub's list price
@@ -64,45 +65,64 @@ export function billSummary({ repo, runs, since, until, rate = null, testSteps, 
   };
 }
 
+const BILL_CSS = `
+.wrap{max-width:1180px;margin:0 auto;padding:0 56px}
+main.wrap{padding-top:52px;padding-bottom:72px}
+h1{margin-top:20px;font-size:clamp(32px,4vw,54px);line-height:1.06}
+.meta{margin:20px 0 0;max-width:72ch;font-size:17px;line-height:1.6;color:var(--mute)}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:36px 0 0;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule)}
+.stat{padding:20px 22px 20px 0}
+.stat+.stat{padding-left:22px;border-left:1px solid var(--line)}
+.stat b{display:block;font:300 clamp(34px,3.2vw,48px)/.95 var(--serif);letter-spacing:-.04em;font-variant-numeric:lining-nums tabular-nums;color:var(--ink)}
+.stat span{display:block;margin-top:10px;font-size:14px;line-height:1.4;color:var(--mute)}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;margin-top:28px;align-items:start}
+.panel{background:var(--sheet);border:1px solid var(--line);border-radius:16px;padding:22px 24px;box-shadow:0 1px 0 rgb(255 255 255/.7) inset,0 18px 40px -32px var(--shadow)}
+.panel+.panel{margin-top:0}
+.wide{margin-top:20px}
+h2{font-size:22px;font-weight:440;letter-spacing:-.012em;margin:0 0 12px}
+table{width:100%;border-collapse:collapse;font-size:14.5px}
+th{text-align:left;padding:8px 10px;border-bottom:1px solid var(--rule);font:500 10.5px/1.3 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--faint)}
+td{padding:9px 10px;border-bottom:1px solid var(--line);color:var(--ink2);overflow-wrap:anywhere}
+th:first-child,td:first-child{padding-left:0}th:last-child,td:last-child{padding-right:0}
+tbody tr:last-child td{border-bottom:0}
+.n{text-align:right;white-space:nowrap}td.n{font:400 13.5px/1.5 var(--mono);color:var(--ink)}
+.close{position:relative;overflow:hidden;margin-top:28px;border:1px solid var(--line);border-radius:16px;background:var(--sheet);padding:26px 28px}
+.close::before{content:"";position:absolute;inset:0 0 auto;height:4px;background:var(--verified)}
+.close p{margin:10px 0 0;font-size:16px;color:var(--mute)}.close p strong{color:var(--ink);font-weight:600}
+.note{margin:18px 0 0;font-size:13.5px;line-height:1.6;color:var(--faint)}
+@media (max-width:760px){.wrap{padding:0 20px}.bar-top .ro{display:none}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.stat:nth-child(3){padding-left:0;border-left:0}.stat:nth-child(n+3){border-top:1px solid var(--line)}.cols{grid-template-columns:minmax(0,1fr)}}
+@media print{body{background:#fff}.bar-top,.close{-webkit-print-color-adjust:exact;print-color-adjust:exact}main.wrap{padding:24px 0}.wrap{max-width:none;padding:0 18px}a{color:inherit}}
+`;
+
 export function renderBillHtml(b, { generatedAt = new Date().toISOString() } = {}) {
   const rows = (entries) => entries.map(([k, v]) => `<tr><td>${e(k)}</td><td class="n">${integer(v)}</td><td class="n">${percent(b.billed ? v / b.billed : null)}</td></tr>`).join("");
   const money = b.repo.private ? dollars(b.dollars) : "n/a";
+  const head = `<thead><tr><th>%s</th><th class="n">Minutes</th><th class="n">Share</th></tr></thead>`;
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
 <title>CI bill: ${e(b.repo.name)}</title>
 <style>
-:root{color-scheme:light;--ink:#0b1324;--mute:#566275;--line:#e3e9f0;--hl:#0369a1}
-*{box-sizing:border-box}body{margin:0;background:#fff;color:var(--ink);font:14px/1.5 ui-sans-serif,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
-main{max-width:860px;margin:0 auto;padding:32px 28px}
-h1{font-size:24px;margin:0}h2{font-size:14px;margin:18px 0 6px}
-.meta{color:var(--mute);font-size:13px;margin-top:4px}
-.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:18px 0}
-.kpi{border-top:3px solid var(--ink);padding-top:6px}.kpi b{display:block;font-size:22px;font-variant-numeric:tabular-nums}.kpi span{color:var(--mute);font-size:12.5px}
-.kpi.hl{border-color:var(--hl)}.kpi.hl b{color:var(--hl)}
-.cols{display:grid;grid-template-columns:1fr 1fr;gap:18px}
-table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:4px 6px;border-bottom:1px solid var(--line);text-align:left}th{color:var(--mute);font-weight:500}
-.n{text-align:right;font-variant-numeric:tabular-nums}
-.close{margin-top:18px;border:1px solid #bae6fd;background:#ecf6fc;border-radius:10px;padding:12px 14px}
-.note{color:var(--mute);font-size:12px;margin-top:14px}
-@media (max-width:720px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.cols{grid-template-columns:1fr}main{padding:24px 16px}}
-@media print{main{padding:0}a{color:inherit}}
-</style></head><body><main>
+${baseCss()}
+${BILL_CSS}
+</style></head><body>
+${brandBar({ site: e(KIT.site), tag: "CI bill", right: "Read-only, measured from GitHub's own run records" })}
+<main class="wrap">
+<p class="kicker"><span class="bolt"></span>CI bill by Akatheon Turbo</p>
 <h1>CI bill: ${e(b.repo.name)}</h1>
 <p class="meta">${day(b.window.since)} to ${day(b.window.until)} (${b.window.days} ${b.window.days === 1 ? "day" : "days"}), ${integer(b.window.runs)} workflow runs${b.window.capped ? `: the newest ${integer(b.window.runs)}, the most this bill was asked to read, so it covers only these days. Run it with a larger --runs for the whole window` : ""}. Measured from GitHub's own run records; read-only.</p>
-<section class="kpis">
- <div class="kpi"><b>${money}</b><span>${b.repo.private ? "at GitHub list price" : "public repository: GitHub does not bill standard runners here"}</span></div>
- <div class="kpi"><b>${integer(b.billed)}</b><span>billed runner minutes</span></div>
- <div class="kpi hl"><b>${percent(b.testShare)}</b><span>of all job time was test steps (every event)</span></div>
- <div class="kpi"><b>${b.pr.waitHours.toFixed(1)} h</b><span>pull requests spent waiting for checks (${b.pr.pushes} pushes, median ${duration(b.pr.median)})</span></div>
+<section class="stats">
+ <div class="stat"><b>${money}</b><span>${b.repo.private ? "at GitHub list price" : "public repository: GitHub does not bill standard runners here"}</span></div>
+ <div class="stat"><b>${integer(b.billed)}</b><span>billed runner minutes</span></div>
+ <div class="stat"><b>${percent(b.testShare)}</b><span>of all job time was test steps (every event)</span></div>
+ <div class="stat"><b>${b.pr.waitHours.toFixed(1)} h</b><span>pull requests spent waiting for checks (${b.pr.pushes} pushes, median ${duration(b.pr.median)})</span></div>
 </section>
 <section class="cols">
- <div><h2>By event</h2><table><thead><tr><th>Event</th><th class="n">Minutes</th><th class="n">Share</th></tr></thead><tbody>${rows(Object.entries(b.byEvent).sort((x, y) => y[1] - x[1]))}</tbody></table></div>
- <div><h2>By runner</h2><table><thead><tr><th>Runner</th><th class="n">Minutes</th><th class="n">Share</th></tr></thead><tbody>${rows(Object.entries(b.byOs))}${b.unpriced ? `<tr><td>Larger or unknown runners (not priced)</td><td class="n">${integer(b.unpriced)}</td><td class="n">${percent(b.unpriced / b.billed)}</td></tr>` : ""}</tbody></table></div>
+ <div class="panel"><h2>By event</h2><table>${head.replace("%s", "Event")}<tbody>${rows(Object.entries(b.byEvent).sort((x, y) => y[1] - x[1]))}</tbody></table></div>
+ <div class="panel"><h2>By runner</h2><table>${head.replace("%s", "Runner")}<tbody>${rows(Object.entries(b.byOs))}${b.unpriced ? `<tr><td>Larger or unknown runners (not priced)</td><td class="n">${integer(b.unpriced)}</td><td class="n">${percent(b.unpriced / b.billed)}</td></tr>` : ""}</tbody></table></div>
 </section>
-<h2>By workflow</h2>
-<table><thead><tr><th>Workflow</th><th class="n">Minutes</th><th class="n">Share</th></tr></thead><tbody>${rows(b.byWorkflow.slice(0, 8))}</tbody></table>
-<p class="note">Re-runs: ${integer(b.rerunMinutes)} minutes in attempts after the first.${b.rate ? ` Pull-request wait at your rate of ${dollars(b.rate)} an hour: ${dollars(b.pr.engineerCost)}.` : ""}</p>
-<section class="close"><p><b>${e(b.closing)}</b></p><p>${e(nextStep(b.repo.private))}</p></section>
+<section class="panel wide"><h2>By workflow</h2><table>${head.replace("%s", "Workflow")}<tbody>${rows(b.byWorkflow.slice(0, 8))}</tbody></table>
+<p class="note">Re-runs: ${integer(b.rerunMinutes)} minutes in attempts after the first.${b.rate ? ` Pull-request wait at your rate of ${dollars(b.rate)} an hour: ${dollars(b.pr.engineerCost)}.` : ""}</p></section>
+<section class="close"><p class="kicker"><span class="bolt"></span>Proof on your own commits</p><p><strong>${e(b.closing)}</strong> ${e(nextStep(b.repo.private))}</p></section>
 <p class="note">Billed minutes round each job up to a whole minute, as GitHub bills them. Dollars use GitHub's list price for standard hosted runners (${e(LIST_PRICE_CHECKED)}, <a href="${LIST_PRICE_SOURCE}">source</a>); a contract may differ. Self-hosted runners are not billed by GitHub and are not counted. Made with the ${e(KIT.name)} ${e(KIT.version)} on ${day(generatedAt)}; this file stays on your machine unless you share it.</p>
 </main></body></html>
 `;

@@ -11,6 +11,7 @@
   "files": [
     "cli",
     "src",
+    "assets",
     "skills",
     "actions",
     ".claude-plugin",

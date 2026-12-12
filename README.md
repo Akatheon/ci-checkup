@@ -156,4 +156,4 @@ Node.js 20 or later, no dependencies. Run any command with `npx ci-checkup <comm
 
 ## Licence
 
-MIT. Akatheon Turbo itself is a separate product: [turbo.akatheon.com](https://turbo.akatheon.com).
+MIT. The reports embed the Fraunces and Geist typefaces, under the SIL Open Font License 1.1 (`assets/fonts`). Akatheon Turbo itself is a separate product: [turbo.akatheon.com](https://turbo.akatheon.com).

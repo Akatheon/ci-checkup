@@ -319,7 +319,7 @@ export function summarize({ repo, runs, since, until, testSteps, maxRuns }) {
     excluded,
     wait: {
       n: basis.length,
-      basis: tested.length > 0 ? "pushes that ran tests" : "every push",
+      basis: tested.length > 0 ? "pushes that ran tests" : "pushes, none with a step counted as a test",
       others: { n: others.length, median: median(others.map((p) => p.wait)) },
       median: median(waits),
       p90: percentile(waits, 90),

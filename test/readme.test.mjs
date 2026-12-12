@@ -31,3 +31,11 @@ test("one name everywhere: the package, its commands, the plugin and the marketp
   assert.equal(market.renames["turbo-ci"], "ci-checkup");
   assert.equal(plugin.mcpServers, undefined, "the plugin starts no server by default");
 });
+
+test("the package ships the faces its reports embed, with their licences", async () => {
+  const { existsSync } = await import("node:fs");
+  assert.ok(pkg.files.includes("assets"));
+  for (const file of ["Fraunces-Variable.woff2", "Fraunces-Italic-Variable.woff2", "Geist-Variable.woff2", "GeistMono-Variable.woff2", "OFL-Fraunces.txt", "OFL-Geist.txt"]) {
+    assert.ok(existsSync(new URL(`../assets/fonts/${file}`, import.meta.url)), `assets/fonts/${file} is missing`);
+  }
+});
