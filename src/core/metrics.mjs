@@ -217,12 +217,13 @@ export function measurePush(push, isTest) {
  * run, so on the same commit. Each is linked to both attempts. `delay` is, per run, how long after the failed
  * attempt's last job the passing attempt's last job finished: the extra time that pull request waited for green.
  */
-export function sameCommitFlakes(runs) {
+export function sameCommitFlakes(runs, isTest = testStepClassifier()) {
   const jobs = [];
   const delays = [];
   let minutes = 0;
   const pullRequests = new Set();
   let flakyRuns = 0;
+  const shas = new Set();
   const failing = (j) => j.conclusion === "failure" || j.conclusion === "timed_out";
   for (const run of runs) {
     const list = run.jobs ?? [];
@@ -235,6 +236,8 @@ export function sameCommitFlakes(runs) {
     let failedAttempt = null;
     let passedAttempt = null;
     for (const [name, attempts] of byName) {
+      // Only jobs that run tests: a re-run label gate or deploy job is not a flaky test.
+      if (!attempts.some((j) => (j.steps ?? []).some((st) => isTest(st.name)))) continue;
       attempts.sort((a, b) => attemptOf(a) - attemptOf(b));
       const f = attempts.findIndex(failing);
       if (f < 0) continue;
@@ -254,13 +257,14 @@ export function sameCommitFlakes(runs) {
     }
     if (failedAttempt === null) continue;
     flakyRuns += 1;
+    shas.add(run.head_sha);
     pullRequests.add(run.pull_requests?.[0]?.number ?? run.head_sha);
     const lastOf = (n) => Math.max(...list.filter((j) => attemptOf(j) === n && j.completed_at).map((j) => at(j.completed_at)));
     const d = seconds(lastOf(failedAttempt), lastOf(passedAttempt));
     if (d > 0) delays.push(d);
     minutes += sum(list.filter((j) => attemptOf(j) > 1).map(billedMinutes));
   }
-  return { jobs, runs: flakyRuns, pullRequests: pullRequests.size, minutes, medianDelay: median(delays) };
+  return { jobs, runs: flakyRuns, shas: [...shas], pullRequests: pullRequests.size, minutes, medianDelay: median(delays) };
 }
 
 /** Billed minutes of one job: its run time rounded up to a whole minute. */
@@ -399,7 +403,12 @@ export function summarize({ repo, runs, since, until, testSteps, maxRuns }) {
       testStepShare: jobSeconds > 0 ? testStepSeconds / jobSeconds : null,
     },
     reruns: { runs: rerunRuns.length, minutes: rerunMinutes },
-    flaky: sameCommitFlakes(runs),
+    flaky: (() => {
+      const f = sameCommitFlakes(runs, isTest);
+      // In pushes, to compare with the pushes measured: how many of them had a flaky test job.
+      const shas = new Set(f.shas);
+      return { ...f, pushes: basis.filter((p) => shas.has(p.sha)).length };
+    })(),
     definitions: DEFINITIONS,
   };
 }

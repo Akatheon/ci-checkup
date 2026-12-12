@@ -45,6 +45,9 @@ export function renderMarkdown(summary) {
   if (s.workflows && !s.workflows.checked) {
     lines.push(`Workflow files: not checked (${s.workflows.reason}).`);
     lines.push("");
+  } else if (s.workflows?.checked && s.workflows.total > s.workflows.files) {
+    lines.push(`Workflow files: the first ${s.workflows.files} of ${s.workflows.total} were read.`);
+    lines.push("");
   }
   if (s.testStepsCounted.length) {
     lines.push("Steps counted as tests: " + s.testStepsCounted.slice(0, 8).map((t) => `\`${t.name}\``).join(", ") + ".");

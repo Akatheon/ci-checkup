@@ -311,7 +311,7 @@ export function renderHtml(summary, { generatedAt = new Date().toISOString(), ca
   const allChecks = [...checks.falseGreen, ...checks.prTarget, ...checks.unpinned];
   const workflowsHtml = w
     ? `<section class="block" id="workflows" aria-labelledby="workflows-h"><h2 id="workflows-h">What the workflow files allow</h2><p class="lede">${
-        w.checked ? `${w.files} workflow ${w.files === 1 ? "file" : "files"} read at <code>${e(short(w.sha))}</code> on the default branch, each hit linked to its line.` : `Not checked: ${e(w.reason)}.`
+        w.checked ? `${w.total > w.files ? `The first ${w.files} of ${w.total} workflow files` : `${w.files} workflow ${w.files === 1 ? "file" : "files"}`} read at <code>${e(short(w.sha))}</code> on the default branch, each hit linked to its line.` : `Not checked: ${e(w.reason)}.`
       }</p>${
         w.checked
           ? allChecks.length
@@ -322,14 +322,23 @@ export function renderHtml(summary, { generatedAt = new Date().toISOString(), ca
               }${checks.unpinned.length ? `<p class="quote">GitHub, on pinning: &ldquo;${e(DOCS.pinning.quote)}&rdquo; <a href="${DOCS.pinning.url}">Source</a></p>` : ""}${
                 w.lockfile ? `<p class="note">Pins are recorded in <code>.github/workflows/${LOCKFILE}</code>, so tags are not counted.</p>` : ""
               }</div>`
-            : `<div class="panel"><p class="note" style="margin:0">No test step that reports success when its tests fail, no <code>pull_request_target</code> workflow checking out pull request code, and every third-party action pinned to a commit${w.lockfile ? " or recorded in the lockfile" : ""}.</p></div>`
+            : `<div class="panel"><p class="note" style="margin:0">None found in the ${w.files} ${w.files === 1 ? "file" : "files"} read: no test command on a pull-request workflow that reports success when it fails, no <code>pull_request_target</code> workflow checking out pull-request code, and no third-party action pinned to a tag${w.lockfile ? " (pins are recorded in the lockfile)" : ""}.</p></div>`
           : ""
+      }${
+        w.checked ? `<p class="fine">What these checks read: the steps of workflows that run on pull requests or the merge queue, by their commands. A reusable workflow they call, and a test run inside a custom action, are not read.</p>` : ""
       }</section>`
     : "";
 
   const shareHtml = `<section class="block" id="share" aria-labelledby="share-h"><h2 id="share-h">Share this checkup</h2><div class="share"><div class="card">${renderCard(s, { grade })}</div><div><p>One card with the grade and the measured wait, sized for a post or a pull-request comment.</p>${
     cardFile ? `<p>Saved next to this report:<br><code>${e(cardFile)}</code></p>` : ""
   }<p>It names the repository, so it is yours to share or not. Anyone can run their own with <code class="nw">npx ci-checkup</code>.</p></div></div></section>`;
+
+  const statsHtml = `<section class="stats" aria-label="Headline figures">
+    ${link(s.wait.medianPush?.url, `<b class="held">${duration(s.wait.median)}</b><span>median pull-request wait</span>`, "stat")}
+    ${link(s.wait.p90Push?.url, `<b>${duration(s.wait.p90)}</b><span>the slowest 10% waited at least</span>`, "stat")}
+    <a class="stat" href="#steps"><b>${percent(s.testShare)}</b><span>of the wait was test steps</span></a>
+    <div class="stat">${minutesStat}</div>
+   </section>`;
 
   const toc = [
     hasPath ? ["wait", "Where the wait went"] : null,
@@ -373,20 +382,20 @@ ${brandBar({ site: e(KIT.site), tag: "CI checkup", right: "Read-only, measured f
   <article>
    <header class="head">
     <p class="kicker"><span class="bolt"></span>CI checkup by Akatheon Turbo</p>
-    <h1${s.repo.name.length > 32 ? ' class="long"' : ""}>Pull requests on ${link(s.repo.url, e(s.repo.name), "repo")} waited a median <span class="lit-ember">${duration(s.wait.median)}</span> for CI.</h1>
-    <p class="sub">The slowest 10% waited ${duration(s.wait.p90)} or more${s.testShare !== null ? `, and ${percent(s.testShare)} of the wait was test steps` : ""}. Measured over ${s.wait.n} ${e(s.wait.basis)}, from ${s.window.runsRead} pull-request runs${s.window.maxRuns && s.window.runsRead >= s.window.maxRuns ? ` (the newest ${s.window.maxRuns})` : ""}.${enough ? "" : " Fewer than 5 pushes: read the figures as examples, not a median you can rely on."}</p>
+    ${
+      s.wait.n > 0
+        ? `<h1${s.repo.name.length > 32 ? ' class="long"' : ""}>Pull requests on ${link(s.repo.url, e(s.repo.name), "repo")} waited a median <span class="lit-ember">${duration(s.wait.median)}</span> for CI.</h1>`
+        : `<h1${s.repo.name.length > 32 ? ' class="long"' : ""}>No pull request on ${link(s.repo.url, e(s.repo.name), "repo")} finished in the window <span class="lit-ember">read</span>.</h1>`
+    }
+    ${s.wait.n === 0 ? `<p class="sub">${s.window.runsRead} pull-request ${s.window.runsRead === 1 ? "run was" : "runs were"} read and none finished, so there is no wait to measure yet.${w?.checked ? " What the workflow files allow is below." : ""}</p>` : ""}
+    ${s.wait.n > 0 ? `<p class="sub">The slowest 10% waited ${duration(s.wait.p90)} or more${s.testShare !== null ? `, and ${percent(s.testShare)} of the wait was test steps` : ""}. Measured over ${s.wait.n} ${e(s.wait.basis)}, from ${s.window.runsRead} pull-request runs${s.window.maxRuns && s.window.runsRead >= s.window.maxRuns ? ` (the newest ${s.window.maxRuns})` : ""}.${enough ? "" : " Fewer than 5 pushes: read the figures as examples, not a median you can rely on."}</p>` : ""}
     ${gradeSeal(grade)}
     <p class="byline"><span>${e(s.repo.name)}</span><span class="dot" aria-hidden="true">&middot;</span><span>${windowLabel(s.window.since, s.window.until)}</span><span class="dot" aria-hidden="true">&middot;</span><span>${s.wait.n} ${s.wait.n === 1 ? "push" : "pushes"} measured</span><span class="dot" aria-hidden="true">&middot;</span><span>${priv ? "Private" : "Public"} repository</span></p>
    </header>
 
    ${drawPath ? `<figure class="fig">${pathFigure(s)}</figure>` : ""}
 
-   <section class="stats" aria-label="Headline figures">
-    ${link(s.wait.medianPush?.url, `<b class="held">${duration(s.wait.median)}</b><span>median pull-request wait</span>`, "stat")}
-    ${link(s.wait.p90Push?.url, `<b>${duration(s.wait.p90)}</b><span>the slowest 10% waited at least</span>`, "stat")}
-    <a class="stat" href="#steps"><b>${percent(s.testShare)}</b><span>of the wait was test steps</span></a>
-    <div class="stat">${minutesStat}</div>
-   </section>
+   ${s.wait.n > 0 ? statsHtml : ""}
 
    ${
      hasPath

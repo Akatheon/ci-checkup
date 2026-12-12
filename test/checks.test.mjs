@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { gradeCheckup } from "../src/core/grade.mjs";
 import { sameCommitFlakes } from "../src/core/metrics.mjs";
-import { checkWorkflow, groupChecks, outline, readWorkflowChecks, triggersOn } from "../src/core/workflows.mjs";
+import { DOCS, checkWorkflow, groupChecks, outline, readWorkflowChecks, triggersOn } from "../src/core/workflows.mjs";
 import { renderCard } from "../src/report/card.mjs";
 import { renderMarkdown } from "../src/report/markdown.mjs";
 import { OFFER } from "../src/config.mjs";
@@ -118,7 +118,7 @@ test("reading the checks: links pinned to the commit read, the lockfile stands t
   assert.deepEqual(refused, { checked: false, reason: "workflow files not readable with this login" });
 });
 
-const job = (name, attempt, conclusion, completed, extra = {}) => ({ id: `${name}-${attempt}`, name, run_attempt: attempt, conclusion, started_at: "2026-12-01T10:00:00Z", completed_at: completed, html_url: `https://github.com/o/r/actions/runs/1/job/${name}-${attempt}`, ...extra });
+const job = (name, attempt, conclusion, completed, extra = {}) => ({ id: `${name}-${attempt}`, name, run_attempt: attempt, conclusion, started_at: "2026-12-01T10:00:00Z", completed_at: completed, html_url: `https://github.com/o/r/actions/runs/1/job/${name}-${attempt}`, steps: [{ name: name === "test" ? "Run tests" : "Check labels" }], ...extra });
 
 test("same commit, different answer: failed on one attempt, passed on a later one of the same run", () => {
   const runs = [
@@ -136,6 +136,10 @@ test("same commit, different answer: failed on one attempt, passed on a later on
   assert.match(f.jobs[0].failedUrl, /test-1$/);
   assert.match(f.jobs[0].passedUrl, /test-2$/);
   assert.equal(f.medianDelay, 30 * 60);
+  assert.deepEqual(f.shas, ["abc"]);
+  // A re-run job that runs no tests (a label gate) is not a flaky test.
+  const gate = [{ id: 4, name: "Labels", head_sha: "jkl", pull_requests: [], jobs: [job("labels", 1, "failure", "2026-12-01T10:01:00Z"), job("labels", 2, "success", "2026-12-01T10:09:00Z")] }];
+  assert.equal(sameCommitFlakes(gate).jobs.length, 0);
 });
 
 const base = (over = {}) => ({
@@ -150,7 +154,8 @@ const base = (over = {}) => ({
 
 test("the grade: 100 less each measured deduction, every one with its figure; not graded under 5 pushes", () => {
   assert.deepEqual(gradeCheckup(base()), { graded: true, letter: "A", score: 100, deductions: [], workflowsChecked: false, note: "The workflow files were not read, so their checks are not in this grade." });
-  const slow = gradeCheckup(base({ wait: { ...base().wait, median: 12 * 60, p90: 40 * 60, failedTestPushes: 8 }, flaky: { jobs: [{}, {}, {}], runs: 3 } }));
+  const slow = gradeCheckup(base({ wait: { ...base().wait, median: 12 * 60, p90: 40 * 60, failedTestPushes: 8 }, flaky: { jobs: [{}, {}, {}], runs: 3, pushes: 3 } }));
+  assert.match(slow.deductions[2].why, /in 3 of 20 pushes measured/);
   assert.deepEqual(slow.deductions.map((d) => [d.area, d.points]), [["Wait", 10], ["Wait", 10], ["Flaky", 15], ["Failures", 10]]);
   assert.equal(slow.score, 55);
   assert.equal(slow.letter, "F");
@@ -231,4 +236,46 @@ test("false green is about pull-request gates and commands that run tests", () =
   assert.equal(checkWorkflow("w.yml", listing).length, 0);
   const queue = "on:\n  merge_group:\njobs:\n  t:\n    steps:\n      - run: go test ./... || true\n";
   assert.equal(checkWorkflow("w.yml", queue).filter((h) => h.kind === "swallowed").length, 1);
+});
+
+test("the report draws the grade, the flaky rows and every workflow hit, each linked, with GitHub's words", async () => {
+  const { renderHtml } = await import("../src/report/html.mjs");
+  const sha = "b".repeat(40);
+  const hit = (kind, line, text, extra = {}) => ({ kind, path: `.github/workflows/ci.yml`, line, text, url: `https://github.com/o/r/blob/${sha}/.github/workflows/ci.yml#L${line}`, ...extra });
+  const s = {
+    ...base(),
+    window: { since: "2026-12-01T00:00:00Z", until: "2026-12-12T00:00:00Z", runsRead: 40, maxRuns: 300 },
+    wait: { ...base().wait, medianPush: { url: "https://x" }, p90Push: { url: "https://y" } },
+    path: { before: 0, machine: 10, setup: 10, tests: 40, after: 0, nontest: 0, other: 0 },
+    minutes: { billed: 100, byOs: {}, unpriced: {}, selfHosted: 0, dollars: null, testStepShare: 0.5 },
+    reruns: { runs: 1, minutes: 9 },
+    flaky: { jobs: [{ workflow: "CI", job: "test", sha: "abcdef1234", pr: 7, failedUrl: "https://f", passedUrl: "https://p", attempt: 2 }], runs: 1, pushes: 1, shas: ["abcdef1234"], pullRequests: 1, minutes: 9, medianDelay: 300 },
+    testStepsCounted: [{ name: "Run tests", n: 20 }],
+    jobs: [],
+    pushes: [],
+    excluded: {},
+    definitions: {},
+    workflows: { checked: true, sha, files: 60, total: 64, lockfile: false, hits: [hit("continue-step", 12, "continue-on-error: true"), hit("pr-target-checkout", 30, "ref: ${{ github.head_ref }}"), hit("unpinned", 40, "uses: someone/thing@v2 # a comment with https://example.com", { action: "someone/thing", ref: "v2" })] },
+  };
+  s.grade = gradeCheckup(s);
+  const html = renderHtml(s, { cardFile: "/tmp/x.card.png" });
+  assert.match(html, /aria-label="Pipeline grade [A-F], \d+ out of 100"/);
+  assert.match(html, /id="grade"[\s\S]*Score[\s\S]*\/100/);
+  assert.match(html, /<a href="https:\/\/f">red<\/a>[\s\S]*<a href="https:\/\/p">green, attempt 2<\/a>/);
+  assert.match(html, /The first 60 of 64 workflow files/);
+  assert.match(html, new RegExp(`href="https://github.com/o/r/blob/${sha}/.github/workflows/ci.yml#L12"`));
+  assert.match(html, /chip bad">Passes when tests fail/);
+  assert.match(html, /chip bad">Checks out pull request code/);
+  assert.match(html, /chip held">Pinned to a tag/);
+  assert.doesNotMatch(html, /a comment with https:\/\/example.com/, "a trailing comment is not printed");
+  for (const quote of [DOCS.continueStep.quote, DOCS.prTarget.quote, DOCS.pinning.quote]) assert.ok(html.includes(quote.replace(/"/g, "&quot;")) || html.includes(quote), quote);
+  assert.match(html, /\/tmp\/x\.card\.png/);
+  assert.doesNotMatch(html, /[\u2013\u2014]/);
+  assert.match(s.grade.note, /first 60 of 64/);
+});
+
+test("with no push measured, what the workflow files allow is still reported", async () => {
+  const { findings } = await import("../src/report/findings.mjs");
+  const s = { ...base(), wait: { ...base().wait, n: 0 }, path: {}, reruns: { runs: 0, minutes: 0 }, workflows: { checked: true, sha: "c".repeat(40), files: 3, total: 3, lockfile: false, hits: [{ kind: "unpinned", action: "a/b", ref: "v1", path: "w.yml", line: 3, text: "uses: a/b@v1", url: "https://u" }] } };
+  assert.deepEqual(findings(s).map((f) => f.key), ["unpinned"]);
 });

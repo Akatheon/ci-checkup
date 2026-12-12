@@ -195,13 +195,14 @@ const encodePath = (p) => p.split("/").map(encodeURIComponent).join("/");
  * Reads and checks every workflow file at the default branch. Never throws: a token that cannot read contents, or a
  * repository with no workflow folder, gives `{ checked: false, reason }`.
  */
-export async function readWorkflowChecks(client, fullName, branch, { maxFiles = 40 } = {}) {
+export async function readWorkflowChecks(client, fullName, branch, { maxFiles = 60 } = {}) {
   try {
     const head = await client.get(`/repos/${fullName}/branches/${encodeURIComponent(branch)}`);
     const sha = head?.commit?.sha ?? branch;
     const list = await client.get(`/repos/${fullName}/contents/.github/workflows`, { ref: sha });
     if (!Array.isArray(list)) return { checked: false, reason: "no workflow folder" };
-    const files = list.filter((f) => f.type === "file" && /\.ya?ml$/i.test(f.name)).slice(0, maxFiles);
+    const all = list.filter((f) => f.type === "file" && /\.ya?ml$/i.test(f.name));
+    const files = all.slice(0, maxFiles);
     const lockfile = list.some((f) => f.type === "file" && f.name === LOCKFILE);
     const owner = fullName.split("/")[0];
     const hits = [];
@@ -211,7 +212,7 @@ export async function readWorkflowChecks(client, fullName, branch, { maxFiles = 
         hits.push({ ...h, url: `https://github.com/${fullName}/blob/${sha}/${encodePath(h.path)}#L${h.line}` });
       }
     }
-    return { checked: true, sha, files: files.length, lockfile, hits };
+    return { checked: true, sha, files: files.length, total: all.length, lockfile, hits };
   } catch (error) {
     return { checked: false, reason: error.status === 404 ? "no workflow folder" : "workflow files not readable with this login" };
   }

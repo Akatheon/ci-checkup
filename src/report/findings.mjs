@@ -10,7 +10,6 @@ import { DOCS, groupChecks } from "../core/workflows.mjs";
 export function findings(summary) {
   const s = summary;
   const out = [];
-  if (s.wait.n === 0) return out;
   const totalPath = Object.values(s.path).reduce((a, b) => a + b, 0);
   const checks = groupChecks(s.workflows);
   const where = (h) => `${h.path}, line ${h.line}`;
@@ -42,6 +41,23 @@ export function findings(summary) {
       link: "Open that line",
     });
   }
+
+  if (checks.unpinned.length) {
+    const actions = [...new Set(checks.unpinned.map((h) => h.action))];
+    out.push({
+      key: "unpinned",
+      tone: "held",
+      label: "Supply chain",
+      title: `${actions.length} third-party ${actions.length === 1 ? "action is" : "actions are"} pinned to a tag, not a commit`,
+      detail: `${actions.slice(0, 3).join(", ")}${actions.length > 3 ? ` and ${actions.length - 3} more` : ""}, in ${checks.unpinned.length} ${checks.unpinned.length === 1 ? "place" : "places"}. GitHub's docs: "${DOCS.pinning.quote}"`,
+      url: "#workflows",
+      link: "See every pin",
+    });
+  }
+  const ORDER = ["falsegreen", "prtarget", "tail", "flaky", "tests", "failures", "machines", "unpinned", "reruns", "nontest"];
+  const ordered = () => out.sort((a, b) => ORDER.indexOf(a.key) - ORDER.indexOf(b.key));
+  // What the workflow files allow is read at one commit and stands without a single measured push.
+  if (s.wait.n === 0) return ordered();
 
   if (s.wait.p90Push) {
     out.push({
@@ -101,22 +117,10 @@ export function findings(summary) {
       key: "flaky",
       tone: "broken",
       label: "Flaky",
-      title: `${flaky.jobs.length} ${flaky.jobs.length === 1 ? "job" : "jobs"} failed, then passed on the same commit`,
+      title: `${flaky.jobs.length} test ${flaky.jobs.length === 1 ? "job" : "jobs"} failed, then passed on the same commit`,
       detail: `Same code, different answer, in ${flaky.pullRequests} pull ${flaky.pullRequests === 1 ? "request" : "requests"}. The re-runs took ${integer(flaky.minutes)} runner minutes${flaky.medianDelay ? `, and green came a median ${duration(flaky.medianDelay)} after the red` : ""}. First seen: ${first.job}.`,
       url: first.failedUrl,
       link: "Open the failed attempt",
-    });
-  }
-  if (checks.unpinned.length) {
-    const actions = [...new Set(checks.unpinned.map((h) => h.action))];
-    out.push({
-      key: "unpinned",
-      tone: "held",
-      label: "Supply chain",
-      title: `${actions.length} third-party ${actions.length === 1 ? "action is" : "actions are"} pinned to a tag, not a commit`,
-      detail: `${actions.slice(0, 3).join(", ")}${actions.length > 3 ? ` and ${actions.length - 3} more` : ""}, in ${checks.unpinned.length} ${checks.unpinned.length === 1 ? "place" : "places"}. GitHub's docs: "${DOCS.pinning.quote}"`,
-      url: "#workflows",
-      link: "See every pin",
     });
   }
   if (s.reruns.runs >= 1 && !flaky.jobs.length) {
@@ -141,6 +145,5 @@ export function findings(summary) {
       link: "See the slowest jobs",
     });
   }
-  const ORDER = ["falsegreen", "prtarget", "tail", "flaky", "tests", "failures", "machines", "unpinned", "reruns", "nontest"];
-  return out.sort((a, b) => ORDER.indexOf(a.key) - ORDER.indexOf(b.key));
+  return ordered();
 }

@@ -1,5 +1,7 @@
 import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { duration, percent } from "../core/format.mjs";
 import { gradeCheckup } from "../core/grade.mjs";
@@ -17,13 +19,26 @@ const toneOf = (letter) => (letter === "A" || letter === "B" ? C.verified : lett
 
 /** The three figures under the headline: the slowest tenth, the test share, and the sharpest thing found. */
 function figures(s, grade) {
+  // Nothing measured: the card shows what the workflow files allow, the one thing read without a finished push.
+  if (s.wait.n === 0) {
+    const w = s.workflows;
+    const out = [{ value: String(s.window?.runsRead ?? 0), label: ["pull-request runs", "read, none finished"] }];
+    if (w?.checked) {
+      out.push({ value: String(w.files), label: ["workflow files", "read"] });
+      const pinned = new Set((w.lockfile ? [] : w.hits.filter((h) => h.kind === "unpinned")).map((h) => h.action)).size;
+      if (grade.falseGreen > 0) out.push({ value: String(grade.falseGreen), label: ["test steps pass", "when tests fail"], ember: true });
+      else out.push({ value: String(pinned), label: ["third-party actions", "pinned to a tag"], ember: pinned > 0 });
+    }
+    return out;
+  }
   // Each label is two short lines, so three columns fit left of the seal at any figure's width.
   const out = [{ value: duration(s.wait.p90), label: ["the slowest 10%", "waited at least"] }];
   if (s.testShare !== null) out.push({ value: percent(s.testShare), label: ["of the wait was", "test steps"] });
   const flaky = s.flaky?.jobs?.length ?? 0;
   const falseGreen = grade.falseGreen ?? 0;
-  if (falseGreen > 0) out.push({ value: String(falseGreen), label: [falseGreen === 1 ? "test step passes" : "test steps pass", "when tests fail"], ember: true });
-  else if (flaky > 0) out.push({ value: String(flaky), label: [flaky === 1 ? "job failed, then passed" : "jobs failed, then passed", "on the same commit"], ember: true });
+  const jobsToo = grade.jobsToo ?? false;
+  if (falseGreen > 0) out.push({ value: String(falseGreen), label: [jobsToo ? (falseGreen === 1 ? "test job passes" : "test steps or jobs") : falseGreen === 1 ? "test step passes" : "test steps pass", jobsToo && falseGreen > 1 ? "pass when tests fail" : "when tests fail"], ember: true });
+  else if (flaky > 0) out.push({ value: String(flaky), label: [flaky === 1 ? "test job failed, then" : "test jobs failed, then", "passed, same commit"], ember: true });
   else out.push({ value: String(s.wait.n), label: ["pushes", "measured"] });
   return out.slice(0, 3);
 }
@@ -36,7 +51,8 @@ export function renderCard(summary, { embedFonts = false, grade = summary.grade 
   const mono = FONT.mono.replace(/"/g, "'");
   const repo = s.repo.name.length > 38 ? `${s.repo.name.slice(0, 36)}...` : s.repo.name;
   const falseGreen = (s.workflows?.hits ?? []).filter((x) => ["continue-step", "continue-job", "swallowed"].includes(x.kind)).length;
-  const figs = figures(s, { falseGreen });
+  const jobsToo = (s.workflows?.hits ?? []).some((x) => x.kind === "continue-job");
+  const figs = figures(s, { falseGreen, jobsToo });
   const letter = grade.graded ? grade.letter : "?";
   const tone = grade.graded ? toneOf(letter) : C.faint;
 
@@ -69,8 +85,13 @@ ${corner(40, 40, 1, 1)}${corner(w - 40, 40, -1, 1)}${corner(40, h - 40, 1, -1)}$
 <circle cx="66" cy="86" r="6" fill="${C.metal1}" stroke="${C.metalEdge}"/>
 <text x="82" y="92" font-size="17" font-weight="500" fill="${C.verified}" style="font-family:${mono};letter-spacing:.2em">CI CHECKUP</text>
 <text x="60" y="150" font-size="30" font-weight="400" fill="${C.mute}" style="font-family:${mono}">${esc(repo)}</text>
-<text x="60" y="232" font-size="62" font-weight="380" fill="${C.ink}" style="font-family:${serif};letter-spacing:-.026em">Pull requests waited</text>
-<text x="60" y="306" font-size="62" font-weight="380" fill="${C.ink}" style="font-family:${serif};letter-spacing:-.026em">a median <tspan fill="${C.ember}" font-style="italic">${esc(duration(s.wait.median))}</tspan> for CI.</text>
+${
+   s.wait.n > 0
+     ? `<text x="60" y="232" font-size="62" font-weight="380" fill="${C.ink}" style="font-family:${serif};letter-spacing:-.026em">Pull requests waited</text>
+<text x="60" y="306" font-size="62" font-weight="380" fill="${C.ink}" style="font-family:${serif};letter-spacing:-.026em">a median <tspan fill="${C.ember}" font-style="italic">${esc(duration(s.wait.median))}</tspan> for CI.</text>`
+     : `<text x="60" y="232" font-size="62" font-weight="380" fill="${C.ink}" style="font-family:${serif};letter-spacing:-.026em">No pull request finished</text>
+<text x="60" y="306" font-size="62" font-weight="380" fill="${C.ink}" style="font-family:${serif};letter-spacing:-.026em">in the window <tspan fill="${C.ember}" font-style="italic">read</tspan>.</text>`
+ }
 ${figBlocks}
 <circle cx="960" cy="250" r="140" fill="${C.sheet}" stroke="${C.ink}" stroke-opacity=".7" stroke-width="2.2"/>${ring}
 <circle cx="960" cy="250" r="104" stroke="${tone}" stroke-width="2.4"/>
@@ -100,14 +121,18 @@ export function findChrome(env = process.env) {
 /** The card as a PNG at twice its size, drawn by a local Chrome. Returns false when there is none. */
 export function cardPng(svgPath, pngPath, chrome = findChrome()) {
   if (!chrome) return false;
+  // A throwaway profile, so the person's own Chrome, open or not, is never touched.
+  const profile = mkdtempSync(join(tmpdir(), "ci-checkup-chrome-"));
   try {
     execFileSync(
       chrome,
-      ["--headless=new", "--disable-gpu", "--hide-scrollbars", "--force-device-scale-factor=2", `--window-size=${CARD.w},${CARD.h}`, `--screenshot=${pngPath}`, pathToFileURL(svgPath).href],
-      { stdio: "ignore", timeout: 60_000 },
+      ["--headless=new", `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check", "--disable-gpu", "--hide-scrollbars", "--force-device-scale-factor=2", `--window-size=${CARD.w},${CARD.h}`, `--screenshot=${pngPath}`, pathToFileURL(svgPath).href],
+      { stdio: "ignore", timeout: 30_000 },
     );
     return existsSync(pngPath);
   } catch {
     return false;
+  } finally {
+    rmSync(profile, { recursive: true, force: true });
   }
 }

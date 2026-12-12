@@ -34,8 +34,11 @@ export function gradeCheckup(summary) {
 
   const flaky = s.flaky ?? { jobs: [], runs: 0 };
   if (flaky.jobs.length > 0) {
-    const share = flaky.runs / s.wait.n;
-    take("Flaky", share >= 0.1 ? 15 : share >= 0.05 ? 10 : 5, `${flaky.jobs.length} ${flaky.jobs.length === 1 ? "job" : "jobs"} failed, then passed on the same commit (in ${flaky.runs} of ${s.wait.n} pushes)`);
+    // Pushes over pushes: the measured pushes that had a flaky test job, out of the pushes measured.
+    const pushes = flaky.pushes ?? 0;
+    const share = pushes / s.wait.n;
+    const where = pushes > 0 ? `in ${pushes} of ${s.wait.n} pushes measured` : `in ${flaky.runs} ${flaky.runs === 1 ? "run" : "runs"} read`;
+    take("Flaky", share >= 0.1 ? 15 : share >= 0.05 ? 10 : 5, `${flaky.jobs.length} test ${flaky.jobs.length === 1 ? "job" : "jobs"} failed, then passed on the same commit (${where})`);
   }
 
   const failed = (s.wait.failedTestPushes ?? 0) / s.wait.n;
@@ -63,6 +66,10 @@ export function gradeCheckup(summary) {
     score,
     deductions,
     workflowsChecked: Boolean(w?.checked),
-    note: w?.checked ? null : "The workflow files were not read, so their checks are not in this grade.",
+    note: !w?.checked
+      ? "The workflow files were not read, so their checks are not in this grade."
+      : w.total > w.files
+        ? `The workflow checks read the first ${w.files} of ${w.total} workflow files.`
+        : null,
   };
 }
