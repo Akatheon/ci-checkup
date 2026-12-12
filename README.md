@@ -130,7 +130,7 @@ One printable page: runner minutes by event, workflow and runner, dollars at Git
 /plugin install ci-checkup@akatheon
 ```
 
-Skills: `run` (the checkup), `every-test-ran`, `verify-receipts`, and `turbo-shadow-setup` (adds Akatheon Turbo in shadow mode, where every test still runs, after showing you the file). The skills follow the open Agent Skills format, so other agents that read `SKILL.md` can use them too. Installed as `turbo-ci` before? It moves to the new name by itself.
+Skills: `run` (the checkup), `every-test-ran`, `verify-receipts`, and `turbo-shadow-setup` (adds Akatheon Turbo in shadow mode, where every test still runs, after showing you the file). The skills follow the open Agent Skills format, so other agents that read `SKILL.md` can use them too. Installed as `turbo-ci` before? Claude Code moves your settings to the new name; if the skills do not load, run `/plugin install ci-checkup@akatheon` once.
 
 ## MCP server
 
