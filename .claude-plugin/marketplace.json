@@ -10,7 +10,7 @@
       "name": "ci-checkup",
       "source": "./",
       "description": "Run /ci-checkup:run: where your pull requests' wait went, measured from your own GitHub Actions runs.",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "license": "MIT",
       "homepage": "https://turbo.akatheon.com"
     }

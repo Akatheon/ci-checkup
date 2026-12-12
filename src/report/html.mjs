@@ -1,8 +1,11 @@
-import { KIT, nextStep } from "../config.mjs";
+import { KIT, OFFER, nextStep } from "../config.mjs";
 import { day, dollars, duration, escapeHtml as e, integer, percent, short } from "../core/format.mjs";
+import { gradeCheckup } from "../core/grade.mjs";
 import { closingLine } from "../core/metrics.mjs";
+import { DOCS, LOCKFILE, groupChecks } from "../core/workflows.mjs";
 import { LIST_PRICE_CHECKED, LIST_PRICE_SOURCE } from "../core/pricing.mjs";
-import { ARROW, baseCss, brandBar, logo } from "./brand.mjs";
+import { ARROW, C, baseCss, brandBar, logo } from "./brand.mjs";
+import { renderCard } from "./card.mjs";
 import { GLYPHS, pathFigure } from "./figure.mjs";
 import { findings } from "./findings.mjs";
 
@@ -27,6 +30,37 @@ const PUSHES_SHOWN = 10;
 const nb = (html) => html.replace(/(\d+[hm]) (\d+[ms])/g, "$1&nbsp;$2");
 
 const link = (url, text, cls = "") => (url ? `<a${cls ? ` class="${cls}"` : ""} href="${e(url)}">${text}</a>` : cls ? `<div class="${cls}">${text}</div>` : text);
+
+/** Escaped text with `code` spans set as code. */
+const md = (text) => e(text).replace(/`([^`]+)`/g, "<code>$1</code>");
+
+const GRADE_TONE = { A: C.verified, B: C.verified, C: C.brass, D: C.ember, F: C.ember };
+
+/** The grade as an engraved seal: the letter, its score, and the ring of the report's gauges. */
+function gradeSeal(grade) {
+  const tone = grade.graded ? GRADE_TONE[grade.letter] : C.faint;
+  const ticks = Array.from({ length: 48 }, (_, i) => {
+    const a = (i / 48) * Math.PI * 2;
+    const r2 = i % 4 === 0 ? 80 : 84;
+    return `<path d="M${(100 + Math.cos(a) * 90).toFixed(1)} ${(100 + Math.sin(a) * 90).toFixed(1)}L${(100 + Math.cos(a) * r2).toFixed(1)} ${(100 + Math.sin(a) * r2).toFixed(1)}" stroke="${C.ink}" stroke-opacity=".4" stroke-width="1"/>`;
+  }).join("");
+  return `<a class="seal" href="#grade" aria-label="${grade.graded ? `Pipeline grade ${grade.letter}, ${grade.score} out of 100` : "Not graded"}"><svg viewBox="0 0 200 200" width="200" height="200" fill="none" aria-hidden="true"><circle cx="100" cy="100" r="98" fill="${C.sheet}" stroke="${C.ink}" stroke-opacity=".7" stroke-width="1.6"/>${ticks}<circle cx="100" cy="100" r="72" stroke="${tone}" stroke-width="2"/><text x="100" y="138" text-anchor="middle" font-size="112" font-weight="360" fill="${tone}" style="font-family:var(--serif)">${grade.graded ? grade.letter : "?"}</text></svg><span class="seal-label">${grade.graded ? `Pipeline grade &middot; ${grade.score}/100` : "Not graded"}</span></a>`;
+}
+
+const CHECK_LABEL = {
+  "continue-step": "Passes when tests fail",
+  "continue-job": "Run passes when job fails",
+  swallowed: "Test failure swallowed",
+  "pr-target-checkout": "Checks out pull request code",
+  unpinned: "Pinned to a tag",
+};
+
+function checkRow(h) {
+  const file = h.path.split("/").pop();
+  // The line as written, less a trailing comment, so a long URL in a comment does not push the table wide.
+  const text = h.text.replace(/\s+#.*$/, "");
+  return `<tr class="hit"><td class="kind"><span class="chip ${h.kind === "unpinned" ? "held" : "bad"}">${CHECK_LABEL[h.kind]}</span></td><td class="where">${link(h.url, `${e(file)}<small>:${h.line}</small>`)}</td><td class="said"><code>${e(text)}</code></td></tr>`;
+}
 
 /** "Dec 1 to Dec 12, 2026", or with both years when the window crosses one. */
 function windowLabel(since, until) {
@@ -93,6 +127,12 @@ const CSS = `
 .toc .run{margin-top:36px;padding-top:18px;border-top:1px solid var(--line);font:400 12px/1.5 var(--mono);color:var(--faint)}
 .toc .run code{display:block;margin-top:6px;color:var(--ink);font-size:12.5px}
 article{min-width:0;max-width:1280px}
+.head{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:56px;align-items:start}
+.head>*{grid-column:1}
+.head .seal{grid-column:2;grid-row:1/span 4;display:flex;flex-direction:column;align-items:center;gap:10px;margin-top:8px;text-decoration:none}
+.head .seal svg{display:block;width:clamp(150px,13vw,200px);height:auto}
+.seal-label{font:500 11px/1.3 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--mute)}
+.head .seal:hover .seal-label{color:var(--ink)}
 .head h1{margin-top:22px;font-size:clamp(34px,4.2vw,62px);line-height:1.06}
 .head h1.long{font-size:clamp(28px,3.2vw,48px)}
 .head h1 .repo{overflow-wrap:anywhere;color:var(--ink);text-decoration:underline;text-decoration-color:var(--rule);text-decoration-thickness:2px;text-underline-offset:.12em}
@@ -172,6 +212,23 @@ td code{white-space:nowrap}
 .offer .measured strong{color:var(--ink);font-weight:600}
 .offer .cta{display:flex;flex-wrap:wrap;gap:12px;margin-top:30px}
 .offer .terms{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
+.deds td.area{white-space:nowrap}
+.deds td.pts{font:500 14px var(--mono);color:var(--ember);white-space:nowrap;text-align:right}
+.deds tr.total td{border-top:1px solid var(--rule);font-weight:600;color:var(--ink)}
+.chip.held{border-color:rgb(164 68 26/.35);color:var(--ember)}
+tr.hit td.kind,tr.hit td.where,td.nw,code.nw{white-space:nowrap}
+tr.hit td.said code{white-space:normal;overflow-wrap:anywhere;word-break:break-word}
+.quote{margin:14px 0 0;padding-left:14px;border-left:2px solid var(--rule);font-size:14px;color:var(--mute)}
+.quote a{color:var(--verified)}
+.share{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:32px;align-items:center}
+.share .card{border:1px solid var(--line);border-radius:14px;overflow:hidden;box-shadow:0 18px 40px -32px var(--shadow)}
+.share .card svg{display:block;width:100%;height:auto}
+.share p{margin:0 0 12px;font-size:15.5px;color:var(--mute)}
+.share code{overflow-wrap:anywhere}
+.offer .lines{list-style:none;margin:22px 0 0;padding:0;display:grid;gap:10px;max-width:72ch}
+.offer .lines li{position:relative;padding-left:22px;font-size:16px;line-height:1.55;color:var(--ink2)}
+.offer .lines li::before{content:"";position:absolute;left:0;top:.55em;width:8px;height:8px;border-radius:50%;background:var(--verified)}
+.offer .lines a{color:var(--verified)}
 .pushes .sub2{margin:8px 0 0;font-size:15px;color:var(--mute)}
 td.path{font-size:13.5px}
 .arrow{color:var(--faint)}
@@ -187,20 +244,25 @@ footer .wrap{padding-top:44px;padding-bottom:44px}
 .strip p{margin:0;font:400 12.5px/1.5 var(--mono);color:var(--faint)}
 .strip a{color:var(--ink2);text-decoration:none;font:400 12.5px var(--mono);letter-spacing:.06em}
 @media (max-width:1279px){.layout{grid-template-columns:minmax(0,1fr)}.toc{display:none}}
-@media (max-width:1023px){.wrap{padding:0 40px}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.stat:nth-child(3){padding-left:0;border-left:0}.stat:nth-child(n+3){border-top:1px solid var(--line)}.legend{grid-template-columns:repeat(2,minmax(0,1fr))}.finds,.pair{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:1023px){.wrap{padding:0 40px}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.stat:nth-child(3){padding-left:0;border-left:0}.stat:nth-child(n+3){border-top:1px solid var(--line)}.legend{grid-template-columns:repeat(2,minmax(0,1fr))}.finds,.pair,.share{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:767px){.head{grid-template-columns:minmax(0,1fr)}.head .seal{grid-column:1;grid-row:auto;flex-direction:row;justify-content:flex-start;gap:16px;margin:22px 0 0;order:3}.head .seal svg{width:96px}}
+@media (max-width:639px){table.hits thead{display:none}table.hits tr.hit{display:block;padding:12px 0;border-bottom:1px solid var(--rule)}table.hits tr.hit td{display:block;border:0;padding:3px 0;white-space:normal}}
 @media (max-width:639px){.wrap{padding:0 20px}.bar-top .ro{display:none}.layout{padding-top:36px;padding-bottom:64px}.fig-wide{display:none}.fig-tall{display:block}.fig{margin-top:28px;border-radius:12px}.stat{padding:18px 14px 18px 0}.stat+.stat{padding-left:14px}.stat:nth-child(3){padding-left:0}.stat b{font-size:34px}.legend{grid-template-columns:minmax(0,1fr)}.block{margin-top:44px}.find{grid-template-columns:44px minmax(0,1fr);gap:14px;padding:18px 0}.find .glyph{width:44px;height:44px}.panel{padding:18px 16px}.offer{padding:28px 22px;margin-top:48px}.offer .btn{width:100%;justify-content:center}th.path,td.path,.tsteps,.jobs th.n.runs,td.runs,th.runs,.lanes .jobs,.lanes .mins{display:none}table{font-size:14px}td,th{padding:8px 6px}}
 @media (prefers-reduced-motion:reduce){.fig-flow{animation:none;opacity:0}}
 @media print{body{background:#fff}.bar-top,.offer,.bar,.legend i{-webkit-print-color-adjust:exact;print-color-adjust:exact}.toc,details,.top-grid{display:none}.layout{grid-template-columns:minmax(0,1fr);padding:24px 0}.wrap{max-width:none;padding:0 18px}a{color:inherit}}
 `;
 
-export function renderHtml(summary, { generatedAt = new Date().toISOString() } = {}) {
+export function renderHtml(summary, { generatedAt = new Date().toISOString(), cardFile = null } = {}) {
   const s = summary;
+  const grade = s.grade ?? gradeCheckup(s);
+  const checks = groupChecks(s.workflows);
+  const w = s.workflows;
   const priv = s.repo.private;
   const enough = s.wait.n >= 5;
   const excluded = Object.entries(s.excluded)
     .map(([why, n]) => `${n} ${e(why)}`)
     .join(", ");
-  const found = findings(s).slice(0, 4);
+  const found = findings(s).slice(0, 6);
   const topJobs = s.jobs
     .slice(0, 6)
     .map((j) => `<tr><td>${link(j.url, e(j.name))}</td><td class="n">${duration(j.median)}</td><td class="n">${duration(j.p90)}</td><td class="n runs">${j.n}</td></tr>`)
@@ -225,18 +287,61 @@ export function renderHtml(summary, { generatedAt = new Date().toISOString() } =
     ? `<section class="block" id="found" aria-labelledby="found-h"><h2 id="found-h">What the checkup found</h2><ol class="finds">${found
         .map(
           (f) =>
-            `<li class="find tone-${f.tone}">${GLYPHS[f.key] ?? ""}<div><p class="kind">${e(f.label)}</p><h3>${nb(e(f.title))}</h3><p class="detail">${nb(e(f.detail))} ${link(f.url, e(f.link))}</p></div></li>`,
+            `<li class="find tone-${f.tone}">${GLYPHS[f.key] ?? ""}<div><p class="kind">${e(f.label)}</p><h3>${nb(e(f.title))}</h3><p class="detail">${nb(md(f.detail))} ${link(f.url, e(f.link))}</p></div></li>`,
         )
         .join("")}</ol></section>`
     : "";
 
+  const gradeHtml = grade.graded
+    ? `<section class="block" id="grade" aria-labelledby="grade-h"><h2 id="grade-h">How the grade is computed</h2><p class="lede">It starts at 100 and loses the points beside each thing this checkup measured. 90 or more is an A, 80 a B, 70 a C, 60 a D.</p><div class="panel"><div class="scroll"><table class="deds"><tbody>${
+        grade.deductions.length
+          ? grade.deductions.map((d) => `<tr><td class="area">${e(d.area)}</td><td>${nb(e(d.why))}</td><td class="pts">&minus;${d.points}</td></tr>`).join("")
+          : `<tr><td colspan="3">Nothing measured here cost a point.</td></tr>`
+      }<tr class="total"><td>Score</td><td>${grade.letter}</td><td class="pts" style="color:var(--ink)">${grade.score}/100</td></tr></tbody></table></div>${grade.note ? `<p class="note">${e(grade.note)}</p>` : ""}</div></section>`
+    : "";
+
+  const flakyJobs = s.flaky?.jobs ?? [];
+  const flakyHtml = flakyJobs.length
+    ? `<section class="block" id="flaky" aria-labelledby="flaky-h"><h2 id="flaky-h">Same commit, different answer</h2><p class="lede">Jobs that failed on one attempt and passed on a later attempt of the same run: the same code, a different result. Each is linked to both attempts.</p><div class="panel"><div class="scroll"><table><thead><tr><th>Workflow / job</th><th>Commit</th><th>Failed</th><th>Passed</th></tr></thead><tbody>${flakyJobs
+        .slice(0, 12)
+        .map((j) => `<tr><td>${e(j.workflow)} / ${e(j.job)}</td><td class="nw"><code>${e(short(j.sha))}</code>${j.pr ? ` <small>#${j.pr}</small>` : ""}</td><td class="nw">${link(j.failedUrl, "red")}</td><td class="nw">${link(j.passedUrl, `green, attempt ${j.attempt}`)}</td></tr>`)
+        .join("")}</tbody></table></div><p class="note">${flakyJobs.length > 12 ? `${flakyJobs.length - 12} more in the JSON output (<code>--json</code>). ` : ""}Re-runs of these runs took ${integer(s.flaky.minutes)} runner minutes.</p></div></section>`
+    : "";
+
+  const allChecks = [...checks.falseGreen, ...checks.prTarget, ...checks.unpinned];
+  const workflowsHtml = w
+    ? `<section class="block" id="workflows" aria-labelledby="workflows-h"><h2 id="workflows-h">What the workflow files allow</h2><p class="lede">${
+        w.checked ? `${w.files} workflow ${w.files === 1 ? "file" : "files"} read at <code>${e(short(w.sha))}</code> on the default branch, each hit linked to its line.` : `Not checked: ${e(w.reason)}.`
+      }</p>${
+        w.checked
+          ? allChecks.length
+            ? `<div class="panel"><div class="scroll"><table class="hits"><thead><tr><th>Check</th><th>File and line</th><th>What it says</th></tr></thead><tbody>${allChecks.slice(0, 15).map(checkRow).join("")}</tbody></table></div>${
+                allChecks.length > 15 ? `<details><summary>Show all ${allChecks.length}</summary><div class="scroll"><table class="hits"><tbody>${allChecks.slice(15).map(checkRow).join("")}</tbody></table></div></details>` : ""
+              }${checks.falseGreen.length ? `<p class="quote">GitHub, on <code>continue-on-error</code>: &ldquo;${e(DOCS.continueStep.quote)}&rdquo; <a href="${DOCS.continueStep.url}">Source</a></p>` : ""}${
+                checks.prTarget.length ? `<p class="quote">GitHub, on <code>pull_request_target</code>: &ldquo;${e(DOCS.prTarget.quote)}&rdquo; <a href="${DOCS.prTarget.url}">Source</a></p>` : ""
+              }${checks.unpinned.length ? `<p class="quote">GitHub, on pinning: &ldquo;${e(DOCS.pinning.quote)}&rdquo; <a href="${DOCS.pinning.url}">Source</a></p>` : ""}${
+                w.lockfile ? `<p class="note">Pins are recorded in <code>.github/workflows/${LOCKFILE}</code>, so tags are not counted.</p>` : ""
+              }</div>`
+            : `<div class="panel"><p class="note" style="margin:0">No test step that reports success when its tests fail, no <code>pull_request_target</code> workflow checking out pull request code, and every third-party action pinned to a commit${w.lockfile ? " or recorded in the lockfile" : ""}.</p></div>`
+          : ""
+      }</section>`
+    : "";
+
+  const shareHtml = `<section class="block" id="share" aria-labelledby="share-h"><h2 id="share-h">Share this checkup</h2><div class="share"><div class="card">${renderCard(s, { grade })}</div><div><p>One card with the grade and the measured wait, sized for a post or a pull-request comment.</p>${
+    cardFile ? `<p>Saved next to this report:<br><code>${e(cardFile)}</code></p>` : ""
+  }<p>It names the repository, so it is yours to share or not. Anyone can run their own with <code class="nw">npx ci-checkup</code>.</p></div></div></section>`;
+
   const toc = [
     hasPath ? ["wait", "Where the wait went"] : null,
     found.length ? ["found", "What the checkup found"] : null,
+    grade.graded ? ["grade", "How the grade is computed"] : null,
+    flakyJobs.length ? ["flaky", "Same commit, different answer"] : null,
+    w ? ["workflows", "What the workflow files allow"] : null,
     ["jobs", "Slowest jobs"],
     ["runners", "Runner lanes and test steps"],
     ["turbo", "Akatheon Turbo"],
     ["pushes", "The slowest pushes"],
+    ["share", "Share this checkup"],
   ]
     .filter(Boolean)
     .map(([id, label]) => `<li><a href="#${id}">${label}</a></li>`)
@@ -270,6 +375,7 @@ ${brandBar({ site: e(KIT.site), tag: "CI checkup", right: "Read-only, measured f
     <p class="kicker"><span class="bolt"></span>CI checkup by Akatheon Turbo</p>
     <h1${s.repo.name.length > 32 ? ' class="long"' : ""}>Pull requests on ${link(s.repo.url, e(s.repo.name), "repo")} waited a median <span class="lit-ember">${duration(s.wait.median)}</span> for CI.</h1>
     <p class="sub">The slowest 10% waited ${duration(s.wait.p90)} or more${s.testShare !== null ? `, and ${percent(s.testShare)} of the wait was test steps` : ""}. Measured over ${s.wait.n} ${e(s.wait.basis)}, from ${s.window.runsRead} pull-request runs${s.window.maxRuns && s.window.runsRead >= s.window.maxRuns ? ` (the newest ${s.window.maxRuns})` : ""}.${enough ? "" : " Fewer than 5 pushes: read the figures as examples, not a median you can rely on."}</p>
+    ${gradeSeal(grade)}
     <p class="byline"><span>${e(s.repo.name)}</span><span class="dot" aria-hidden="true">&middot;</span><span>${windowLabel(s.window.since, s.window.until)}</span><span class="dot" aria-hidden="true">&middot;</span><span>${s.wait.n} ${s.wait.n === 1 ? "push" : "pushes"} measured</span><span class="dot" aria-hidden="true">&middot;</span><span>${priv ? "Private" : "Public"} repository</span></p>
    </header>
 
@@ -294,6 +400,12 @@ ${brandBar({ site: e(KIT.site), tag: "CI checkup", right: "Read-only, measured f
    }
 
    ${findingsHtml}
+
+   ${gradeHtml}
+
+   ${flakyHtml}
+
+   ${workflowsHtml}
 
    <section class="block" id="jobs" aria-labelledby="jobs-h">
     <h2 id="jobs-h">Slowest jobs</h2>
@@ -325,6 +437,7 @@ ${brandBar({ site: e(KIT.site), tag: "CI checkup", right: "Read-only, measured f
      <p class="kicker"><span class="bolt"></span>Proof on your own commits</p>
      <h2 id="offer-h">Skip the tests a change cannot reach. <span class="lit">Keep the proof.</span></h2>
      <p class="measured"><strong>${e(closingLine(s))}</strong> ${e(nextStep(priv, { withLink: false }))}</p>
+     <ul class="lines"><li>${e(priv ? OFFER.private : OFFER.public)}</li><li>${e(OFFER.guarantees)} <a href="${e(OFFER.terms)}">Terms</a></li></ul>
      <div class="cta">
       <a class="btn btn-primary" href="${e(offerUrl(priv))}">${priv ? `Start the free ${KIT.shadowDays}-day shadow audit` : "Add Turbo in shadow mode, free"}${ARROW}</a>
       <a class="btn btn-glass" href="${e(KIT.site)}">How Akatheon Turbo works${ARROW}</a>
@@ -341,6 +454,8 @@ ${brandBar({ site: e(KIT.site), tag: "CI checkup", right: "Read-only, measured f
      ${s.pushes.length > PUSHES_SHOWN ? `<details><summary>Show all ${s.pushes.length} pushes, newest first</summary><div class="scroll"><table>${PUSH_HEAD}<tbody>${all}</tbody></table></div></details>` : ""}
     </div>
    </section>
+
+   ${shareHtml}
   </article>
  </div>
 </div>

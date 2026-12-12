@@ -11,7 +11,8 @@ const argv = process.argv.slice(2);
 const first = argv[0];
 const isCommand = first !== undefined && COMMANDS.includes(first);
 const isHelp = first === "--help" || first === "-h";
-const command = isHelp ? "help" : isCommand ? first : "checkup";
+const isVersion = first === "--version" || first === "-v";
+const command = isVersion ? "version" : isHelp ? "help" : isCommand ? first : "checkup";
 const rest = isCommand ? argv.slice(1) : argv;
 
 function opts(spec) {
@@ -52,15 +53,22 @@ async function main() {
         maxRuns: Number(values.runs),
         testSteps: values["test-steps"],
         onProgress: progress("Reading"),
+        checks: true,
       });
       if (process.stderr.isTTY) process.stderr.write("\n");
       if (values.json) {
         process.stdout.write(JSON.stringify(summary, null, 2) + "\n");
         return;
       }
-      const path = write(values.out ?? defaultReportPath("checkup", summary.repo.name), renderHtml(summary));
+      const { cardPng, renderCard } = await import("../src/report/card.mjs");
+      const reportPath = values.out ?? defaultReportPath("checkup", summary.repo.name);
+      const base = reportPath.replace(/\.html?$/i, "");
+      const cardSvg = write(`${base}.card.svg`, renderCard(summary, { embedFonts: true }));
+      const cardFile = cardPng(cardSvg, `${base}.card.png`) ? `${base}.card.png` : cardSvg;
+      const path = write(reportPath, renderHtml(summary, { cardFile }));
       process.stdout.write(renderMarkdown(summary) + "\n\n");
       process.stdout.write(`Report: ${path} (${requests.requests} GitHub requests; ${requests.remaining ?? "?"} left this hour)\n`);
+      process.stdout.write(`Share card: ${cardFile}\n`);
       if (shouldOpen({ noOpen: values["no-open"] })) openInBrowser(path);
       return;
     }
@@ -103,6 +111,11 @@ async function main() {
     case "help":
       process.stdout.write(HELP);
       return;
+    case "version": {
+      const { KIT } = await import("../src/config.mjs");
+      process.stdout.write(`${KIT.version}\n`);
+      return;
+    }
     default:
       throw new Error(`Unknown command: ${command}\n\n${HELP}`);
   }

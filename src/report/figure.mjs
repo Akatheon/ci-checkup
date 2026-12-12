@@ -171,4 +171,12 @@ export const GLYPHS = {
   failures: G(`<path d="M4 24H24L27 30L23 36L26 40H4M60 24H40L37 29L41 34L38 40H60" ${W} stroke-linejoin="round"/><path d="M29 18L32 24M35 46L32 52M28 50L30 47" stroke="${C.crimson}" stroke-width="2" stroke-linecap="round"/>`),
   reruns: G(`<path d="M8 20H40A14 14 0 0 1 40 48H22" ${W}/><path d="M8 28H40A6 6 0 0 1 40 40H22" stroke="${C.ink}" stroke-opacity=".35"/><path d="M26 36L18 44L26 52" stroke="${C.ember}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`),
   nontest: G(`<path d="M4 20H60M4 44H60" ${W}/><path d="M4 26H60M4 32H60M4 38H60" stroke="${C.ink}" stroke-opacity=".4"/>`),
+  // A gauge reading green over a pipe that leaks: the check passes while the test fails.
+  falsegreen: G(`<path d="M4 46H60" ${W}/><path d="M4 52H60" stroke="${C.ink}" stroke-opacity=".3"/><circle cx="32" cy="24" r="16" ${W} fill="${C.sheet}"/><path d="M32 24L42 16" stroke="${C.verified}" stroke-width="2.2" stroke-linecap="round"/><path d="M22 34A14 14 0 0 1 20 22" stroke="${C.ink}" stroke-opacity=".3"/><path d="M38 54V60M44 52L47 58M32 55V61" stroke="${C.crimson}" stroke-width="2" stroke-linecap="round"/>`),
+  // A gate left open toward the inside.
+  prtarget: G(`<path d="M4 32H22M42 32H60" ${W}/><path d="M22 16V48M42 16V48" ${W}/><path d="M22 18L36 10V40L22 48" stroke="${C.crimson}" stroke-width="2" stroke-linejoin="round" fill="${C.sheet}"/>`),
+  // The same capsule twice: one stopped, one through.
+  flaky: G(`<path d="M4 20H60M4 44H60" stroke="${C.ink}" stroke-opacity=".35"/><rect x="8" y="12" width="20" height="16" rx="8" stroke="${C.crimson}" stroke-width="1.8" fill="${C.sheet}"/><path d="M14 16L22 24M22 16L14 24" stroke="${C.crimson}" stroke-width="1.8" stroke-linecap="round"/><rect x="36" y="36" width="20" height="16" rx="8" stroke="${C.verified}" stroke-width="1.8" fill="${C.sheet}"/><path d="M41 44L45 48L51 40" stroke="${C.verified}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M30 22C40 22 32 44 34 44" stroke="${C.ink}" stroke-opacity=".5" stroke-dasharray="3 3"/>`),
+  // A tag on a loose bolt.
+  unpinned: G(`<path d="M12 14H38L54 30L38 46H12Z" ${W} stroke-linejoin="round" fill="${C.sheet}"/><circle cx="22" cy="30" r="5" stroke="${C.brass}" stroke-width="2"/><path d="M27 30H34" stroke="${C.ink}" stroke-opacity=".4"/><path d="M50 50L58 58" stroke="${C.ember}" stroke-width="2" stroke-linecap="round"/>`),
 };

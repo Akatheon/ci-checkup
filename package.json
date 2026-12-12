@@ -1,6 +1,6 @@
 {
   "name": "ci-checkup",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "A free CI checkup for GitHub Actions: where your pull requests' wait went, measured from your own runs, every number linked to its run. Plus a check that every test still ran, and offline checks of Akatheon Turbo receipts. Read-only, no dependencies.",
   "license": "MIT",
   "type": "module",

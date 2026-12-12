@@ -19,6 +19,10 @@ export const DEFINITIONS = {
   runnerMinutes:
     "Runner minutes: each job's run time rounded up to a whole minute, as GitHub bills it, over every job and every attempt in the window.",
   reruns: "Re-runs: runs with more than one attempt, and the runner minutes of attempts after the first.",
+  flaky:
+    "Same commit, different answer: a job that failed on one attempt of a run and passed on a later attempt of that run, so on the same commit and the same code. The delay is how long after the failed attempt the passing one finished.",
+  grade:
+    "The grade starts at 100 and loses the points listed beside it for what this checkup measured: the wait, flaky and failing jobs, queued time, and what the workflow files allow. A 90 or more is an A, 80 a B, 70 a C, 60 a D, and below that an F. It is not graded under 5 pushes.",
 };
 
 /** Step names that count as tests by default. A step also has to not start like setup or upload. */
@@ -208,6 +212,57 @@ export function measurePush(push, isTest) {
   };
 }
 
+/**
+ * Same commit, different answer: a job that failed on one attempt of a run and passed on a later attempt of the same
+ * run, so on the same commit. Each is linked to both attempts. `delay` is, per run, how long after the failed
+ * attempt's last job the passing attempt's last job finished: the extra time that pull request waited for green.
+ */
+export function sameCommitFlakes(runs) {
+  const jobs = [];
+  const delays = [];
+  let minutes = 0;
+  const pullRequests = new Set();
+  let flakyRuns = 0;
+  const failing = (j) => j.conclusion === "failure" || j.conclusion === "timed_out";
+  for (const run of runs) {
+    const list = run.jobs ?? [];
+    if (new Set(list.map(attemptOf)).size < 2) continue;
+    const byName = new Map();
+    for (const job of list) {
+      if (!byName.has(job.name)) byName.set(job.name, []);
+      byName.get(job.name).push(job);
+    }
+    let failedAttempt = null;
+    let passedAttempt = null;
+    for (const [name, attempts] of byName) {
+      attempts.sort((a, b) => attemptOf(a) - attemptOf(b));
+      const f = attempts.findIndex(failing);
+      if (f < 0) continue;
+      const passed = attempts.slice(f + 1).find((j) => j.conclusion === "success");
+      if (!passed) continue;
+      jobs.push({
+        workflow: run.name,
+        job: name,
+        sha: run.head_sha,
+        pr: run.pull_requests?.[0]?.number ?? null,
+        failedUrl: attempts[f].html_url,
+        passedUrl: passed.html_url,
+        attempt: attemptOf(passed),
+      });
+      failedAttempt = Math.min(failedAttempt ?? Infinity, attemptOf(attempts[f]));
+      passedAttempt = Math.max(passedAttempt ?? 0, attemptOf(passed));
+    }
+    if (failedAttempt === null) continue;
+    flakyRuns += 1;
+    pullRequests.add(run.pull_requests?.[0]?.number ?? run.head_sha);
+    const lastOf = (n) => Math.max(...list.filter((j) => attemptOf(j) === n && j.completed_at).map((j) => at(j.completed_at)));
+    const d = seconds(lastOf(failedAttempt), lastOf(passedAttempt));
+    if (d > 0) delays.push(d);
+    minutes += sum(list.filter((j) => attemptOf(j) > 1).map(billedMinutes));
+  }
+  return { jobs, runs: flakyRuns, pullRequests: pullRequests.size, minutes, medianDelay: median(delays) };
+}
+
 /** Billed minutes of one job: its run time rounded up to a whole minute. */
 export function billedMinutes(job) {
   const d = seconds(at(job.started_at), at(job.completed_at));
@@ -344,6 +399,7 @@ export function summarize({ repo, runs, since, until, testSteps, maxRuns }) {
       testStepShare: jobSeconds > 0 ? testStepSeconds / jobSeconds : null,
     },
     reruns: { runs: rerunRuns.length, minutes: rerunMinutes },
+    flaky: sameCommitFlakes(runs),
     definitions: DEFINITIONS,
   };
 }

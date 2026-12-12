@@ -7,7 +7,9 @@ export const HELP = `${KIT.name} ${KIT.version}
 
 Usage:
   ci-checkup [owner/repo] [--days 30] [--runs 300] [--test-steps <regex>] [--out <file.html>] [--json] [--no-open]
-      The checkup: where your pull requests' CI wait went, measured from your own GitHub Actions runs. Read-only.
+      The checkup: where your pull requests' CI wait went, measured from your own GitHub Actions runs, plus what the
+      workflow files allow (test steps that pass when tests fail, pull_request_target checkouts, actions pinned to a tag).
+      An A to F grade and a share card (SVG, and PNG when Chrome is installed) next to the report. Read-only.
       With no repository, it checks the one in the current folder (its git remote).
   ci-checkup census <junit.xml>... [--out census.json]
       The list of tests a run ran, skipped and failed, from JUnit XML reports.
@@ -19,6 +21,9 @@ Usage:
       A one-page CI bill: runner minutes by event, workflow and runner; dollars at GitHub's list price for private repositories.
   ci-checkup index <owner/repo>... [--list projects.txt] [--out index.json]
       Measured pull-request wait for a list of public repositories.
+
+  ci-checkup --version
+      Prints the version.
 
 Reports are written to a ci-checkup folder in your system's temporary folder and opened in your browser (--out chooses the file).
 GitHub access: GH_TOKEN, GITHUB_TOKEN, or your GitHub CLI login (gh auth login). The token is never printed or stored.

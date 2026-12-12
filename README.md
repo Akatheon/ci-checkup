@@ -1,6 +1,6 @@
 # ci-checkup
 
-A free CI checkup for GitHub Actions. One command shows where your pull requests' wait went, measured from your own runs, with every number linked to the run it came from.
+A free CI checkup for GitHub Actions. One command grades your pipeline from A to F and shows where your pull requests' wait went, which jobs failed and then passed on the same commit, and whether a test step can pass when its tests fail. Every number is measured from your own runs and workflow files, and links to the run or line it came from.
 
 ```bash
 npx ci-checkup
@@ -11,7 +11,7 @@ Run it in a repository's folder, or name any repository: `npx ci-checkup fastapi
 **In Claude Code**, paste this:
 
 ```text
-Run `npx -y ci-checkup@latest` here, show me the three findings that cost us most, then offer to fix the first one.
+Run `npx -y ci-checkup@latest` here. Show me our grade and the findings with their links, then offer to fix the first one.
 ```
 
 Or install the plugin and run `/ci-checkup:run`:
@@ -22,7 +22,7 @@ claude plugin install ci-checkup --marketplace Akatheon/ci-checkup
 
 | Tool | What it answers | How you run it |
 |---|---|---|
-| **The checkup** | How long do pull requests wait for checks, where does the wait go, how many pushes failed or were re-run? | `npx ci-checkup`, or `/ci-checkup:run` in Claude Code |
+| **The checkup** | What grade does our CI get? How long do pull requests wait, where does the wait go, which jobs flake, and can a test step pass when its tests fail? | `npx ci-checkup`, or `/ci-checkup:run` in Claude Code |
 | **Every test ran?** | Did any test that ran on `main` silently stop running on this pull request? | A GitHub Action after your test step |
 | **Turbo receipts checked** | Is each Akatheon Turbo receipt in this run signed with our key and unchanged? | A GitHub Action, or `ci-checkup verify-receipt` offline |
 | **CI bill** | What did CI cost this month, by event, workflow and runner? | `ci-checkup bill owner/repo --pdf` |
@@ -39,12 +39,16 @@ npx ci-checkup fastapi/fastapi
 
 The report shows:
 
+- a pipeline grade from A to F: 100 points, less the points beside each thing it measured, every deduction listed with its figure (no grade under 5 pushes);
 - the median pull-request wait and the slowest 10%, each linked to its run;
 - where the wait went on its slowest path: waiting for a machine, steps before the tests, test steps, steps after, jobs that ran no tests;
-- failed pushes, re-runs, the slowest jobs and the slowest runner lane;
-- runner minutes, and for private repositories the minutes at GitHub's list price.
+- jobs that failed on one attempt and passed on a later attempt of the same run, linked to both attempts;
+- what the default branch's workflow files allow, each hit linked to its line: test steps or jobs that report success when their tests fail (`continue-on-error: true`, `|| true`), `pull_request_target` workflows that check out pull-request code, and third-party actions pinned to a tag instead of a commit, each with GitHub's own words on it;
+- failed pushes, the slowest jobs and the slowest runner lane;
+- runner minutes, and for private repositories the minutes at GitHub's list price;
+- a share card with the grade and the median wait (`.card.svg`, and `.card.png` when Chrome is installed), saved next to the report.
 
-Options: `--days`, `--runs`, `--out`, `--json`, `--no-open`, and `--test-steps "<regex>"` when your test steps have names the default misses. The report lists the step names it counted as tests, so you can check.
+Options: `--days`, `--runs`, `--out`, `--json`, `--no-open`, `--version`, and `--test-steps "<regex>"` when your test steps have names the default misses. The report lists the step names it counted as tests, so you can check.
 
 ## Every test ran?
 
@@ -130,7 +134,7 @@ One printable page: runner minutes by event, workflow and runner, dollars at Git
 /plugin install ci-checkup@akatheon
 ```
 
-Skills: `run` (the checkup), `every-test-ran`, `verify-receipts`, and `turbo-shadow-setup` (adds Akatheon Turbo in shadow mode, where every test still runs, after showing you the file). The skills follow the open Agent Skills format, so other agents that read `SKILL.md` can use them too. Installed as `turbo-ci` before? Claude Code moves your settings to the new name; if the skills do not load, run `/plugin install ci-checkup@akatheon` once.
+Skills: `run` (the checkup), `every-test-ran`, `verify-receipts`, and `turbo-shadow-setup` (adds Akatheon Turbo in shadow mode, where every test still runs: it shows you the change and, on your yes, opens it as a pull request for your team to review). The skills follow the open Agent Skills format, so other agents that read `SKILL.md` can use them too. Installed as `turbo-ci` before? Claude Code moves your settings to the new name; if the skills do not load, run `/plugin install ci-checkup@akatheon` once.
 
 ## MCP server
 
@@ -148,11 +152,13 @@ Every definition lives in one place, [src/core/metrics.mjs](src/core/metrics.mjs
 - **Wait** is the first attempt's wall clock from the first run's creation to the last job finishing.
 - **The slowest path** walks back from the last job to finish through the jobs it waited for, in the same run.
 - **Test steps' share** is the test steps' seconds on those paths over the summed waits.
+- **Same commit, different answer** counts a job that failed or timed out on one attempt of a run and passed on a later attempt of the same run.
+- **The grade** starts at 100 and loses fixed points for each measured threshold crossed; the report lists every deduction. The workflow checks count only when the files were read.
 - **Runner minutes** round each job up to a whole minute, as GitHub bills them. Dollars use GitHub's list price for standard hosted runners and appear only for private repositories.
 
 ## Requirements and privacy
 
-Node.js 20 or later, no dependencies. Run any command with `npx ci-checkup <command>`, or install once with `npm install -g ci-checkup` to get `ci-checkup` and `ci-checkup-mcp`. Formerly published as `@akatheon/ci-kit`. The GitHub token is read from `GH_TOKEN`, `GITHUB_TOKEN` or `gh auth token`, kept in memory and never printed or written. The tools talk only to the GitHub API.
+Node.js 20 or later, no dependencies. Run any command with `npx ci-checkup <command>`, or install once with `npm install -g ci-checkup` to get `ci-checkup` and `ci-checkup-mcp`. Formerly published as `@akatheon/ci-kit`. The GitHub token is read from `GH_TOKEN`, `GITHUB_TOKEN` or `gh auth token`, kept in memory and never printed or written. The tools talk only to the GitHub API; the share card's PNG is drawn by your own Chrome, offline.
 
 ## Licence
 

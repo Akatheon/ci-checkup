@@ -1,4 +1,5 @@
 import { duration, integer, percent } from "../core/format.mjs";
+import { DOCS, groupChecks } from "../core/workflows.mjs";
 
 /**
  * The findings a checkup leads with, each from a figure already measured and linked to where it came from. Nothing
@@ -11,6 +12,36 @@ export function findings(summary) {
   const out = [];
   if (s.wait.n === 0) return out;
   const totalPath = Object.values(s.path).reduce((a, b) => a + b, 0);
+  const checks = groupChecks(s.workflows);
+  const where = (h) => `${h.path}, line ${h.line}`;
+
+  if (checks.falseGreen.length) {
+    const h = checks.falseGreen[0];
+    const n = checks.falseGreen.length;
+    const jobsToo = checks.falseGreen.some((x) => x.kind === "continue-job");
+    const how = h.kind === "swallowed" ? "`|| true` swallows the test command's failure" : h.kind === "continue-job" ? "`continue-on-error: true` on a job that runs tests" : "`continue-on-error: true` on a test step";
+    out.push({
+      key: "falsegreen",
+      tone: "broken",
+      label: "False green",
+      title: `${n} test ${jobsToo ? (n === 1 ? "job" : "steps or jobs") : n === 1 ? "step" : "steps"} ${n === 1 ? "reports" : "report"} success even when the tests fail`,
+      detail: `${how} (${where(h)}). GitHub's docs: "${h.kind === "continue-job" ? DOCS.continueJob.quote : DOCS.continueStep.quote}"`,
+      url: h.url,
+      link: "Open that line",
+    });
+  }
+  if (checks.prTarget.length) {
+    const h = checks.prTarget[0];
+    out.push({
+      key: "prtarget",
+      tone: "broken",
+      label: "Untrusted code",
+      title: "A pull_request_target workflow checks out the pull request's own code",
+      detail: `${where(h)}. GitHub's docs: "${DOCS.prTarget.quote}" These workflows can reach the repository's secrets and write access.`,
+      url: h.url,
+      link: "Open that line",
+    });
+  }
 
   if (s.wait.p90Push) {
     out.push({
@@ -63,7 +94,32 @@ export function findings(summary) {
       link: "See the pushes",
     });
   }
-  if (s.reruns.runs >= 1) {
+  const flaky = s.flaky ?? { jobs: [] };
+  if (flaky.jobs.length) {
+    const first = flaky.jobs[0];
+    out.push({
+      key: "flaky",
+      tone: "broken",
+      label: "Flaky",
+      title: `${flaky.jobs.length} ${flaky.jobs.length === 1 ? "job" : "jobs"} failed, then passed on the same commit`,
+      detail: `Same code, different answer, in ${flaky.pullRequests} pull ${flaky.pullRequests === 1 ? "request" : "requests"}. The re-runs took ${integer(flaky.minutes)} runner minutes${flaky.medianDelay ? `, and green came a median ${duration(flaky.medianDelay)} after the red` : ""}. First seen: ${first.job}.`,
+      url: first.failedUrl,
+      link: "Open the failed attempt",
+    });
+  }
+  if (checks.unpinned.length) {
+    const actions = [...new Set(checks.unpinned.map((h) => h.action))];
+    out.push({
+      key: "unpinned",
+      tone: "held",
+      label: "Supply chain",
+      title: `${actions.length} third-party ${actions.length === 1 ? "action is" : "actions are"} pinned to a tag, not a commit`,
+      detail: `${actions.slice(0, 3).join(", ")}${actions.length > 3 ? ` and ${actions.length - 3} more` : ""}, in ${checks.unpinned.length} ${checks.unpinned.length === 1 ? "place" : "places"}. GitHub's docs: "${DOCS.pinning.quote}"`,
+      url: "#workflows",
+      link: "See every pin",
+    });
+  }
+  if (s.reruns.runs >= 1 && !flaky.jobs.length) {
     out.push({
       key: "reruns",
       tone: "held",
@@ -85,5 +141,6 @@ export function findings(summary) {
       link: "See the slowest jobs",
     });
   }
-  return out;
+  const ORDER = ["falsegreen", "prtarget", "tail", "flaky", "tests", "failures", "machines", "unpinned", "reruns", "nontest"];
+  return out.sort((a, b) => ORDER.indexOf(a.key) - ORDER.indexOf(b.key));
 }

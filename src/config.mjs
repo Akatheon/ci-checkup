@@ -2,7 +2,7 @@
 export const KIT = {
   name: "CI checkup by Akatheon Turbo",
   package: "ci-checkup",
-  version: "0.2.0",
+  version: "0.3.0",
   repository: "Akatheon/ci-checkup",
   site: "https://turbo.akatheon.com",
   start: "https://turbo.akatheon.com/start",
@@ -10,6 +10,19 @@ export const KIT = {
   contact: "hello@akatheon.com",
   /** The free shadow audit's length, as turbo.akatheon.com/start offers it. */
   shadowDays: 14,
+};
+
+/**
+ * The offer, as turbo.akatheon.com/pricing and /terms say it (read December 12, 2026). Each line keeps the site's own
+ * conditions: the free plan's pushes are for private repositories, and both guarantees are for paid plans only.
+ */
+export const OFFER = {
+  checked: "December 12, 2026",
+  pricing: "https://turbo.akatheon.com/pricing",
+  terms: "https://turbo.akatheon.com/terms",
+  public: "Public repositories: $0 for good, unlimited verified pushes, no card and no key.",
+  private: "Free plan: 250 verified pushes a month on private repositories, no card, with unlimited shadow mode and the 14-day shadow audit.",
+  guarantees: "On Team, Scale and Enterprise: 3\u00d7 ROI in 30 days or pay $0, and the Zero-Escape SLA for runs in enforce mode.",
 };
 
 /**

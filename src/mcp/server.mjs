@@ -70,7 +70,7 @@ const text = (t, isError = false) => ({ content: [{ type: "text", text: t }], ..
 export async function callTool(name, args = {}) {
   switch (name) {
     case "ci_wait_report": {
-      const { summary } = await measureRepository(args.repository, { days: args.days, maxRuns: args.runs, testSteps: args.test_steps });
+      const { summary } = await measureRepository(args.repository, { days: args.days, maxRuns: args.runs, testSteps: args.test_steps, checks: true });
       return text(renderMarkdown(summary));
     }
     case "test_census_diff": {

@@ -4,7 +4,7 @@ description: Use when someone wants to try Akatheon Turbo, run a shadow audit, o
 license: MIT
 compatibility: GitHub Actions on Linux x64 runners; pytest, Vitest or Jest.
 metadata:
-  version: "0.1.0"
+  version: "0.3.0"
   homepage: https://turbo.akatheon.com/start
 ---
 
@@ -14,7 +14,7 @@ Shadow mode runs the whole suite as today. Each job's summary shows which tests 
 
 ## Rules
 
-1. **One new file by default; nothing else changes without a yes.** `.github/workflows/akatheon-turbo.yml`. Never change required checks or branch protection. Show the file, or the diff, and ask before writing it.
+1. **One new file by default; nothing else changes without a yes.** `.github/workflows/akatheon-turbo.yml`. Never change required checks or branch protection. Show the file, or the diff, and ask before writing it. The change goes to the team as a pull request from its own branch, never as a commit to the default branch, and never merged by you.
 2. **Every test keeps running.** Shadow mode only. Never write `mode: enforce`; that is the team's decision after the audit.
 3. **No predictions.** Never tell the person how much time Turbo will save or how many tests it will skip. The shadow run measures it.
 4. **Say what it costs before writing.** A separate workflow runs the suite a second time on every pull request during the audit: on a private repository that doubles the test job's billed minutes. The other route is to replace the existing test step with the Turbo step in shadow mode (it runs the same command, every test, so the job passes and fails as before); that is an edit to the existing workflow, so offer it, show the diff, and let the person choose.
@@ -62,8 +62,9 @@ Shadow mode runs the whole suite as today. Each job's summary shows which tests 
    - Vitest: the command is the project's own (`npx vitest run`); Turbo records through `@vitest/coverage-v8`, so mention that installing it once (matching the Vitest version) avoids a download from npm.
    - For the one-step route, edit the existing workflow instead of adding a file, keeping certificates and the shadow step in that one workflow, as the template does: add `workflow_dispatch` to its `on:` block and the template's `certificates` job; then, in the test job, keep the existing test step for every event but pull requests (`if: github.event_name != 'pull_request'`) and add the Turbo step for pull requests (`if: github.event_name == 'pull_request'`, `mode: shadow`, the same command). Pull requests then run the suite once; the certificates job runs it once more on each push to the default branch.
    - The template pins Turbo v1.4.4 by its full commit SHA (an immutable release), with the version in a comment. For a newer release, use the 40-character SHA from https://github.com/akatheon/turbo/releases the same way. `@v1` also works and follows every 1.x release.
-4. After the person merges it: run the workflow once by hand (`gh workflow run akatheon-turbo.yml`) so the default branch has certificates, then open a pull request. Its `tests` job summary shows the shadow result.
-5. Optional, recommended: add the `every-test-ran` check to the same job, so the summary also confirms by name that no test vanished.
+4. Once the person says yes to the change you showed: create a branch (`akatheon-turbo-shadow`), commit only that change, push it, and open a pull request with `gh pr create`, titled "Akatheon Turbo in shadow mode (every test still runs)". Its description says what the step does in one paragraph: every test runs, each job's summary shows what would have been skipped and whether skipping it would have missed a failure, and nothing is skipped until the team turns enforce on. Give the person the pull request's link. Never merge it; the team reviews and merges it.
+5. After the team merges it: run the workflow once by hand (`gh workflow run akatheon-turbo.yml`) so the default branch has certificates, then open a pull request. Its `tests` job summary shows the shadow result.
+6. Optional, recommended: add the `every-test-ran` check to the same job, so the summary also confirms by name that no test vanished.
 
 ## After the audit
 

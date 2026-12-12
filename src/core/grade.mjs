@@ -1,0 +1,68 @@
+import { duration, percent } from "./format.mjs";
+import { groupChecks } from "./workflows.mjs";
+
+/**
+ * The pipeline's grade, from what the checkup measured and nothing else. It starts at 100 and loses points for each
+ * thing found, each deduction printed with the figure behind it, so anyone can check the arithmetic. It predicts
+ * nothing: a grade says what the window read looked like.
+ */
+export const MIN_PUSHES = 5;
+
+const MIN = 60;
+const LETTERS = [
+  [90, "A"],
+  [80, "B"],
+  [70, "C"],
+  [60, "D"],
+  [0, "F"],
+];
+
+export function gradeCheckup(summary) {
+  const s = summary;
+  if (!s || s.wait.n < MIN_PUSHES) {
+    return { graded: false, reason: `Not graded: fewer than ${MIN_PUSHES} pushes measured.` };
+  }
+  const deductions = [];
+  const take = (area, points, why) => {
+    if (points > 0) deductions.push({ area, points, why });
+  };
+
+  const m = s.wait.median ?? 0;
+  take("Wait", m > 20 * MIN ? 20 : m > 15 * MIN ? 15 : m > 10 * MIN ? 10 : m > 5 * MIN ? 5 : 0, `Median pull-request wait ${duration(m)} (over ${m > 20 * MIN ? 20 : m > 15 * MIN ? 15 : m > 10 * MIN ? 10 : 5} minutes)`);
+  const p = s.wait.p90 ?? 0;
+  take("Wait", p > 30 * MIN ? 10 : p > 15 * MIN ? 5 : 0, `The slowest 10% waited ${duration(p)} or more (over ${p > 30 * MIN ? 30 : 15} minutes)`);
+
+  const flaky = s.flaky ?? { jobs: [], runs: 0 };
+  if (flaky.jobs.length > 0) {
+    const share = flaky.runs / s.wait.n;
+    take("Flaky", share >= 0.1 ? 15 : share >= 0.05 ? 10 : 5, `${flaky.jobs.length} ${flaky.jobs.length === 1 ? "job" : "jobs"} failed, then passed on the same commit (in ${flaky.runs} of ${s.wait.n} pushes)`);
+  }
+
+  const failed = (s.wait.failedTestPushes ?? 0) / s.wait.n;
+  take("Failures", failed >= 0.35 ? 10 : failed >= 0.2 ? 5 : 0, `${percent(failed)} of pushes failed a test job on the first attempt (${failed >= 0.35 ? "35" : "20"}% or more)`);
+
+  const lane = s.machineWait?.byLane?.[0];
+  if (lane && lane.p90 !== null) {
+    take("Machines", lane.p90 >= 10 * MIN ? 10 : lane.p90 >= 2 * MIN ? 5 : 0, `The slowest 10% of ${lane.lane} jobs sat queued ${duration(lane.p90)} or more (${lane.p90 >= 10 * MIN ? "10" : "2"} minutes or more)`);
+  }
+
+  const w = s.workflows;
+  if (w?.checked) {
+    const g = groupChecks(w);
+    if (g.falseGreen.length) take("Workflows", 15, `${g.falseGreen.length} test ${g.falseGreen.length === 1 ? "step or job reports" : "steps or jobs report"} success even when the tests fail`);
+    if (g.prTarget.length) take("Workflows", 15, `A pull_request_target workflow checks out the pull request's code`);
+    const actions = new Set(g.unpinned.map((h) => h.action)).size;
+    if (actions) take("Workflows", actions >= 10 ? 10 : 5, `${actions} third-party ${actions === 1 ? "action is" : "actions are"} pinned to a tag, not a commit`);
+  }
+
+  const score = Math.max(0, 100 - deductions.reduce((a, d) => a + d.points, 0));
+  const letter = LETTERS.find(([floor]) => score >= floor)[1];
+  return {
+    graded: true,
+    letter,
+    score,
+    deductions,
+    workflowsChecked: Boolean(w?.checked),
+    note: w?.checked ? null : "The workflow files were not read, so their checks are not in this grade.",
+  };
+}

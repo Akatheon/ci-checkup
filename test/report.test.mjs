@@ -26,7 +26,7 @@ function summary(overrides = {}) {
 
 test("findings come from measured figures, each with a link, and only past their floors", () => {
   const keys = findings(summary()).map((f) => f.key);
-  assert.deepEqual(keys, ["tail", "tests", "machines", "failures", "reruns", "nontest"]);
+  assert.deepEqual(keys, ["tail", "tests", "failures", "machines", "reruns", "nontest"]);
   for (const f of findings(summary())) assert.ok(f.url && f.title && f.detail);
   const quiet = summary({ testShare: 0.05, wait: { ...summary().wait, failedPushes: 1, failedTestPushes: 1 }, reruns: { runs: 0, minutes: 0 }, machineWait: { median: 2, p90: 10, n: 9, byLane: [{ lane: "Linux", n: 9, median: 2, p90: 10 }] }, path: { ...summary().path, nontest: 0 } });
   assert.deepEqual(findings(quiet).map((f) => f.key), ["tail"]);
