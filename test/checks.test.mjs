@@ -202,9 +202,10 @@ test("the summary leads with the grade and ends on the offer, with no agent talk
     excluded: {},
   };
   const out = renderMarkdown(s);
-  const blind = gradeCheckup({ ...s, testStepsCounted: [] });
-  assert.equal(blind.graded, false, "no grade without a test step seen");
+  const blind = gradeCheckup({ ...s, wait: { ...s.wait, basis: "pushes, none with a step counted as a test" } });
+  assert.equal(blind.graded, false, "no grade when no push ran a test step");
   assert.match(blind.reason, /--test-steps/);
+  assert.equal(gradeCheckup({ ...s, testStepsCounted: [], wait: { ...s.wait, basis: "pushes that ran tests" } }).graded, true, "a slowest path with no test step is still graded");
   assert.match(out.split("\n")[2], /^\*\*Pipeline grade: A \(100\/100\)\.\*\*/);
   assert.match(out, /\$0 for good/);
   assert.doesNotMatch(out, /250 verified pushes/);

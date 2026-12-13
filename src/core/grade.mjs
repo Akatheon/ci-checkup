@@ -22,10 +22,11 @@ export function gradeCheckup(summary) {
   if (!s || s.wait.n < MIN_PUSHES) {
     return { graded: false, reason: `Not graded: fewer than ${MIN_PUSHES} pushes measured.` };
   }
-  // A grade that never saw a test step would grade the pipeline without its tests: the test share, the test failures
-  // and the flaky test jobs all read zero. The report lists the steps it counted; --test-steps names the rest.
-  if (s.testStepsCounted && s.testStepsCounted.length === 0) {
-    return { graded: false, reason: "Not graded: no step in these runs was recognised as a test step. Name yours with --test-steps \"<regex>\" and run it again." };
+  // When no measured push ran a step recognised as a test, the grade would read the pipeline without its tests: the test
+  // failures and the flaky test jobs would all read zero. (A slowest path through a job with no tests, while other jobs
+  // ran them, is a measurement and is graded.) --test-steps names the steps the default pattern missed.
+  if (s.wait.basis && s.wait.basis !== "pushes that ran tests") {
+    return { graded: false, reason: "Not graded: no step in these pushes was recognised as a test step. Name yours with --test-steps \"<regex>\" and run it again." };
   }
   const deductions = [];
   const take = (area, points, why) => {

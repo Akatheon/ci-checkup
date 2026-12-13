@@ -108,6 +108,10 @@ test("Android native code is spotted from the file list", () => {
   assert.deepEqual(androidSignals(["pubspec.yaml", "android/app/build.gradle.kts"]).map((x) => x.kind), ["Flutter app"]);
   assert.deepEqual(androidSignals(["app/src/main/cpp/CMakeLists.txt"]).map((x) => x.kind), ["native build"]);
   assert.deepEqual(androidSignals(["src/app.py", "README.md"]), []);
+  // A Flutter example app in a JavaScript repository is neither a React Native app nor what the repository ships.
+  assert.deepEqual(androidSignals(["package.json", "apps/web/ios/Podfile", "examples/auth/flutter-mfa/pubspec.yaml", "examples/auth/flutter-mfa/android/app/build.gradle"]), []);
+  assert.deepEqual(androidSignals(["packages/tester/package.json", "packages/tester/ios/Podfile", "packages/tester/android/app/build.gradle.kts"]).map((x) => x.kind), ["React Native app"]);
+  assert.deepEqual(androidSignals(["mobile/pubspec.yaml", "mobile/android/app/build.gradle", "package.json", "ios/Podfile"]).map((x) => x.kind), ["Flutter app"]);
 });
 
 test("the tests' findings lead with what no test run covered, and each links to its source", () => {

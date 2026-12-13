@@ -127,16 +127,30 @@ export const PLAY_16KB = {
  * `.so` libraries, or a React Native or Flutter app (both ship native libraries). A pointer, never a grade: whether a
  * build already supports 16 KB pages takes a build to tell.
  */
+/** Example and sample apps a repository keeps beside its code: not what it ships, so not a 16 KB pointer. */
+const EXAMPLE = /(^|\/)(examples?|samples?|demos?)\//;
+
 export function androidSignals(paths) {
   if (!paths?.length) return [];
-  const has = (re) => paths.find((p) => re.test(p));
+  const own = paths.filter((p) => !EXAMPLE.test(p));
+  const all = new Set(own);
+  const has = (re) => own.find((p) => re.test(p));
   const signals = [];
   const cmake = has(/(^|\/)(android|src\/main|app)\/.*(CMakeLists\.txt|Android\.mk)$|(^|\/)src\/main\/(cpp|jni)\//);
   if (cmake) signals.push({ kind: "native build", path: cmake });
   const so = has(/(^|\/)(jniLibs|libs)\/(arm64-v8a|x86_64|armeabi-v7a)\/[^/]+\.so$/);
   if (so) signals.push({ kind: "prebuilt .so", path: so });
-  const androidApp = has(/(^|\/)android\/app\/build\.gradle(\.kts)?$/);
-  if (androidApp && paths.includes("pubspec.yaml")) signals.push({ kind: "Flutter app", path: androidApp });
-  else if (androidApp && paths.some((p) => /(^|\/)package\.json$/.test(p)) && paths.some((p) => /(^|\/)ios\/Podfile$/.test(p))) signals.push({ kind: "React Native app", path: androidApp });
+  // An app is Flutter or React Native by what sits beside its android folder, not by a file anywhere in the repository.
+  for (const app of own.filter((p) => /(^|\/)android\/app\/build\.gradle(\.kts)?$/.test(p))) {
+    const root = app.replace(/android\/app\/build\.gradle(\.kts)?$/, "");
+    if (all.has(`${root}pubspec.yaml`)) {
+      signals.push({ kind: "Flutter app", path: app });
+      break;
+    }
+    if (all.has(`${root}package.json`) && all.has(`${root}ios/Podfile`)) {
+      signals.push({ kind: "React Native app", path: app });
+      break;
+    }
+  }
   return signals;
 }
