@@ -104,6 +104,25 @@ function pushRow(p) {
 const PUSH_HEAD = `<thead><tr><th>Day</th><th>Commit</th><th class="n">Wait</th><th class="n tsteps">Test steps</th><th class="path">Slowest path</th><th>Result</th></tr></thead>`;
 
 /** Where the report's button goes: the site's start page, tagged so the site can count checkups that led there. */
+/**
+ * The text a share link fills in, and the links to post it. Only measured figures, and the repository's name only when it
+ * is public: a private repository's card is shared by the person who downloads it, never named in a prefilled post.
+ */
+export function shareText(summary, grade) {
+  const who = summary.repo.private ? "Our CI" : `${summary.repo.name}'s CI`;
+  const mark = grade.graded ? `gets a ${grade.letter} (${grade.score}/100)` : "got its checkup";
+  const wait = summary.wait.n > 0 ? `: pull requests wait a median ${duration(summary.wait.median)} for checks` : "";
+  return `${who} ${mark} from ci-checkup${wait}. Grade yours: npx ci-checkup`;
+}
+
+function shareLinks(summary, grade) {
+  const text = shareText(summary, grade);
+  const repoUrl = `https://github.com/${KIT.repository}`;
+  const x = `https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(repoUrl)}`;
+  const linkedin = `https://www.linkedin.com/feed/?shareActive=true&text=${encodeURIComponent(`${text} ${repoUrl}`)}`;
+  return `<p class="links"><a class="btn btn-primary" href="${e(x)}">Post on X</a><a class="btn btn-glass" href="${e(linkedin)}">Post on LinkedIn</a></p>`;
+}
+
 export function offerUrl(isPrivate, medium = "report") {
   const url = new URL(KIT.start);
   url.searchParams.set("utm_source", "ci-checkup");
@@ -220,7 +239,10 @@ tr.hit td.kind,tr.hit td.where,td.nw,code.nw{white-space:nowrap}
 tr.hit td.said code{white-space:normal;overflow-wrap:anywhere;word-break:break-word}
 .quote{margin:14px 0 0;padding-left:14px;border-left:2px solid var(--rule);font-size:14px;color:var(--mute)}
 .quote a{color:var(--verified)}
-.share{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:32px;align-items:center}
+.share{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:36px;align-items:center}
+.share h2{margin-top:0}
+.share .links{display:flex;flex-wrap:wrap;gap:10px;margin:4px 0 14px}
+.share .btn{height:40px;padding:0 18px;font-size:14px}
 .share .card{border:1px solid var(--line);border-radius:14px;overflow:hidden;box-shadow:0 18px 40px -32px var(--shadow)}
 .share .card svg{display:block;width:100%;height:auto}
 .share p{margin:0 0 12px;font-size:15.5px;color:var(--mute)}
@@ -331,9 +353,9 @@ export function renderHtml(summary, { generatedAt = new Date().toISOString(), ca
       }</section>`
     : "";
 
-  const shareHtml = `<section class="block" id="share" aria-labelledby="share-h"><h2 id="share-h">Share this checkup</h2><div class="share"><div class="card">${renderCard(s, { grade })}</div><div><p>One card with the grade and the measured wait, sized for a post or a pull-request comment.</p>${
-    cardFile ? `<p>Saved next to this report:<br><code>${e(cardFile)}</code></p>` : ""
-  }<p>It names the repository, so it is yours to share or not. Anyone can run their own with <code class="nw">npx ci-checkup</code>.</p></div></div></section>`;
+  const shareHtml = `<section class="block" id="share" aria-labelledby="share-h"><div class="share"><div class="card">${renderCard(s, { grade })}</div><div class="say"><h2 id="share-h">Share this checkup</h2><p>One card with the grade and the measured wait, sized for a post or a pull-request comment.${
+    cardFile ? ` Saved next to this report: <code>${e(cardFile)}</code>` : ""
+  }</p>${shareLinks(s, grade)}<p class="fine">${priv ? "The card names a private repository: it is yours to share or not." : "Anyone can run their own with <code class=\"nw\">npx ci-checkup</code>."}</p></div></div></section>`;
 
   const statsHtml = `<section class="stats" aria-label="Headline figures">
     ${link(s.wait.medianPush?.url, `<b class="held">${duration(s.wait.median)}</b><span>median pull-request wait</span>`, "stat")}
@@ -343,6 +365,7 @@ export function renderHtml(summary, { generatedAt = new Date().toISOString(), ca
    </section>`;
 
   const toc = [
+    ["share", "Share this checkup"],
     hasPath ? ["wait", "Where the wait went"] : null,
     found.length ? ["found", "What the checkup found"] : null,
     grade.graded ? ["grade", "How the grade is computed"] : null,
@@ -352,7 +375,6 @@ export function renderHtml(summary, { generatedAt = new Date().toISOString(), ca
     ["runners", "Runner lanes and test steps"],
     ["turbo", "Akatheon Turbo"],
     ["pushes", "The slowest pushes"],
-    ["share", "Share this checkup"],
   ]
     .filter(Boolean)
     .map(([id, label]) => `<li><a href="#${id}">${label}</a></li>`)
@@ -398,6 +420,8 @@ ${brandBar({ site: e(KIT.site), tag: "CI checkup", right: "Read-only, measured f
    ${drawPath ? `<figure class="fig">${pathFigure(s)}</figure>` : ""}
 
    ${s.wait.n > 0 ? statsHtml : ""}
+
+   ${shareHtml}
 
    ${
      hasPath
@@ -465,8 +489,6 @@ ${brandBar({ site: e(KIT.site), tag: "CI checkup", right: "Read-only, measured f
      ${s.pushes.length > PUSHES_SHOWN ? `<details><summary>Show all ${s.pushes.length} pushes, newest first</summary><div class="scroll"><table>${PUSH_HEAD}<tbody>${all}</tbody></table></div></details>` : ""}
     </div>
    </section>
-
-   ${shareHtml}
   </article>
  </div>
 </div>

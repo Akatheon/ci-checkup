@@ -5,6 +5,7 @@ import { sameCommitFlakes } from "../src/core/metrics.mjs";
 import { DOCS, checkWorkflow, groupChecks, outline, readWorkflowChecks, triggersOn } from "../src/core/workflows.mjs";
 import { renderCard } from "../src/report/card.mjs";
 import { renderMarkdown } from "../src/report/markdown.mjs";
+import { shareText } from "../src/report/html.mjs";
 import { OFFER } from "../src/config.mjs";
 
 const CI = `name: ci
@@ -206,6 +207,7 @@ test("the summary leads with the grade and ends on the offer, with no agent talk
   assert.doesNotMatch(out, /250 verified pushes/);
   assert.match(renderMarkdown({ ...s, repo: { ...s.repo, private: true } }), /250 verified pushes/);
   assert.doesNotMatch(out, /\b(agent|Claude|reply yes)\b/i);
+  assert.equal(shareText({ ...s, repo: { ...s.repo, private: true } }, gradeCheckup(s)).startsWith("Our CI gets"), true, "a private repository is never named in a share post");
   assert.match(out.split("\n").at(-1), /^Questions about this checkup: the Akatheon Turbo Discord, https:\/\/discord\.gg\//);
 });
 
@@ -269,6 +271,8 @@ test("the report draws the grade, the flaky rows and every workflow hit, each li
   assert.match(html, /chip bad">Checks out pull request code/);
   assert.match(html, /chip held">Pinned to a tag/);
   assert.match(html, /<a href="https:\/\/discord\.gg\/[A-Za-z0-9-]+">Ask in Discord<\/a>/);
+  assert.ok(html.indexOf('id="share"') < html.indexOf('id="found"'), "the share card sits at the top, before the findings");
+  assert.match(html, /href="https:\/\/x\.com\/intent\/post\?text=o%2Fr(&#39;|')s%20CI%20gets%20a%20[A-F]%20/);
   assert.doesNotMatch(html, /a comment with https:\/\/example.com/, "a trailing comment is not printed");
   for (const quote of [DOCS.continueStep.quote, DOCS.prTarget.quote, DOCS.pinning.quote]) assert.ok(html.includes(quote.replace(/"/g, "&quot;")) || html.includes(quote), quote);
   assert.match(html, /\/tmp\/x\.card\.png/);
@@ -280,4 +284,22 @@ test("with no push measured, what the workflow files allow is still reported", a
   const { findings } = await import("../src/report/findings.mjs");
   const s = { ...base(), wait: { ...base().wait, n: 0 }, path: {}, reruns: { runs: 0, minutes: 0 }, workflows: { checked: true, sha: "c".repeat(40), files: 3, total: 3, lockfile: false, hits: [{ kind: "unpinned", action: "a/b", ref: "v1", path: "w.yml", line: 3, text: "uses: a/b@v1", url: "https://u" }] } };
   assert.deepEqual(findings(s).map((f) => f.key), ["unpinned"]);
+});
+
+test("a dropped connection or a 503 is tried again; a 404 is not", async () => {
+  const { createClient } = await import("../src/core/github.mjs");
+  let calls = 0;
+  const flaky = async () => {
+    calls += 1;
+    if (calls === 1) throw new TypeError("fetch failed");
+    if (calls === 2) return new Response("busy", { status: 503 });
+    return new Response(JSON.stringify({ ok: 1 }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  const gh = createClient({ fetchImpl: flaky, retryDelay: 1 });
+  assert.deepEqual(await gh.get("/x"), { ok: 1 });
+  assert.equal(calls, 3);
+  let missing = 0;
+  const gone = createClient({ fetchImpl: async () => (missing++, new Response("{}", { status: 404 })), retryDelay: 1 });
+  await assert.rejects(gone.get("/y"), /Not found/);
+  assert.equal(missing, 1);
 });

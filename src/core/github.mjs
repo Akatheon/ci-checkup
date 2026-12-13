@@ -40,10 +40,28 @@ export function nextLink(header) {
   return null;
 }
 
-export function createClient({ token = null, baseUrl = "https://api.github.com", fetchImpl = globalThis.fetch, userAgent = "ci-checkup" } = {}) {
+export function createClient({ token = null, baseUrl = "https://api.github.com", fetchImpl = globalThis.fetch, userAgent = "ci-checkup", retryDelay = 1500 } = {}) {
   let requests = 0;
   let remaining = null;
   let resetAt = null;
+
+  /**
+   * One fetch, tried again on a dropped connection or a server error (502, 503, 504) a few times, a little later each
+   * time: a long checkup makes hundreds of requests, and one network blip should not end it.
+   */
+  async function send(url, init, tries = 4) {
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        const res = await fetchImpl(url, init);
+        if (attempt < tries && [502, 503, 504].includes(res.status)) throw Object.assign(new Error(`GitHub answered ${res.status}`), { retry: true });
+        return res;
+      } catch (error) {
+        const transient = error.retry || error.name === "TypeError" || /fetch failed|ECONNRESET|ETIMEDOUT|EAI_AGAIN|socket/i.test(`${error.message} ${error.cause?.code ?? ""}`);
+        if (!transient || attempt >= tries) throw error;
+        await new Promise((r) => setTimeout(r, retryDelay * attempt));
+      }
+    }
+  }
 
   async function request(pathOrUrl, params) {
     const url = new URL(/^https?:/.test(pathOrUrl) ? pathOrUrl : baseUrl + pathOrUrl);
@@ -53,7 +71,7 @@ export function createClient({ token = null, baseUrl = "https://api.github.com",
     const headers = { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", "user-agent": userAgent };
     if (token) headers.authorization = `Bearer ${token}`;
     const apiOrigin = new URL(baseUrl).origin;
-    let res = await fetchImpl(url, { headers, redirect: "manual" });
+    let res = await send(url, { headers, redirect: "manual" });
     requests += 1;
     remaining = toNumber(res.headers.get("x-ratelimit-remaining"));
     resetAt = toNumber(res.headers.get("x-ratelimit-reset"));
@@ -63,7 +81,7 @@ export function createClient({ token = null, baseUrl = "https://api.github.com",
     for (let hop = 0; hop < 5 && res.status >= 300 && res.status < 400 && res.headers.get("location"); hop += 1) {
       current = new URL(res.headers.get("location"), current);
       const sameApi = current.origin === apiOrigin;
-      res = await fetchImpl(current, { headers: sameApi ? headers : { "user-agent": userAgent }, redirect: "manual" });
+      res = await send(current, { headers: sameApi ? headers : { "user-agent": userAgent }, redirect: "manual" });
     }
     if (!res.ok) {
       let message = `GitHub answered ${res.status} for ${url.pathname}`;
