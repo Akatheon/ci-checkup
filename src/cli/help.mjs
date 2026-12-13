@@ -6,9 +6,11 @@ export const COMMANDS = ["checkup", "wait-report", "census", "census-diff", "ver
 export const HELP = `${KIT.name} ${KIT.version}
 
 Usage:
-  ci-checkup [owner/repo] [--days 30] [--runs 300] [--test-steps <regex>] [--out <file.html>] [--json] [--no-open]
+  ci-checkup [owner/repo] [--days 30] [--runs 300] [--prs 100] [--test-steps <regex>] [--out <file.html>] [--json] [--no-open]
       The checkup: where your pull requests' CI wait went, measured from your own GitHub Actions runs, plus what the
-      workflow files allow (test steps that pass when tests fail, pull_request_target checkouts, actions pinned to a tag).
+      workflow files allow (test steps that pass when tests fail, pull_request_target checkouts, actions pinned to a tag),
+      and what happened to the tests in the newest 100 pull requests (--prs): changes no test workflow ran on, files a
+      test selector does not follow, tests removed. Inside a clone it also counts tests switched off with a skip marker.
       An A to F grade and a share card (SVG, and PNG when Chrome is installed) next to the report. Read-only.
       With no repository, it checks the one in the current folder (its git remote).
   ci-checkup census <junit.xml>... [--out census.json]

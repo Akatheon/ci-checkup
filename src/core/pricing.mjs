@@ -9,11 +9,22 @@
 export const LIST_PRICE_CHECKED = "December 8, 2026";
 export const LIST_PRICE_SOURCE = "https://docs.github.com/en/billing/reference/actions-runner-pricing";
 
+/** List price per minute of the standard hosted runners. */
+export const PER_MINUTE = { Linux: 0.006, Windows: 0.01, macOS: 0.062 };
+
 const STANDARD = [
-  { os: "Linux", perMinute: 0.006, test: (l) => /^ubuntu-(latest|2\d\.04)$/.test(l) },
-  { os: "Windows", perMinute: 0.01, test: (l) => /^windows-(latest|20\d\d)$/.test(l) },
-  { os: "macOS", perMinute: 0.062, test: (l) => /^macos-(latest|1\d|2\d)$/.test(l) },
+  { os: "Linux", perMinute: PER_MINUTE.Linux, test: (l) => /^ubuntu-(latest|2\d\.04)$/.test(l) },
+  { os: "Windows", perMinute: PER_MINUTE.Windows, test: (l) => /^windows-(latest|20\d\d)$/.test(l) },
+  { os: "macOS", perMinute: PER_MINUTE.macOS, test: (l) => /^macos-(latest|1\d|2\d)$/.test(l) },
 ];
+
+/** Runner minutes on macOS: the standard macOS labels, and larger or custom labels that name macOS or Xcode. */
+export function macMinutes(minutes) {
+  if (!minutes) return { minutes: 0, share: 0 };
+  const extra = Object.entries(minutes.unpriced ?? {}).filter(([label]) => /mac|xcode/i.test(label)).reduce((t, [, m]) => t + m, 0);
+  const total = (minutes.byOs?.macOS ?? 0) + extra;
+  return { minutes: total, share: minutes.billed ? total / minutes.billed : 0 };
+}
 
 /**
  * What one job's runner costs a minute at list price, from its labels: `{ os, perMinute }`, `{ selfHosted: true }`

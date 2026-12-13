@@ -1,5 +1,13 @@
 import { duration, integer, percent } from "../core/format.mjs";
-import { DOCS, groupChecks } from "../core/workflows.mjs";
+import { PER_MINUTE, macMinutes } from "../core/pricing.mjs";
+import { DOCS, SELECTORS, groupChecks } from "../core/workflows.mjs";
+
+const plural = (n, one, many) => (n === 1 ? one : many);
+/** A per-minute price as GitHub lists it: $0.062. */
+const perMinute = (usd) => "$" + usd.toFixed(3);
+const base = (path) => String(path).split("/").pop();
+/** "2022-09-05" as "September 2022". */
+const monthYear = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
 
 /**
  * The findings a checkup leads with, each from a figure already measured and linked to where it came from. Nothing
@@ -54,7 +62,74 @@ export function findings(summary) {
       link: "See every pin",
     });
   }
-  const ORDER = ["falsegreen", "prtarget", "tail", "flaky", "tests", "failures", "machines", "unpinned", "reruns", "nontest"];
+  // The tests themselves: read from pull requests' changed files and the checkout, they stand without a measured push.
+  const suite = s.suite ?? {};
+  const untested = suite.untested;
+  if (untested?.skipped.length) {
+    const first = untested.skipped[0];
+    const n = untested.skipped.length;
+    out.push({
+      key: "untested",
+      tone: "broken",
+      label: "Untested changes",
+      title: `${n} of the last ${untested.read} pull requests changed code and no test workflow ran on ${plural(n, "it", "them")}`,
+      detail: `Every workflow that runs tests here has a paths filter (${untested.workflows.map((w) => base(w.path)).join(", ")}), and these changes matched none. GitHub's docs: "${DOCS.paths.quote}" First: #${first.number}, which changed ${first.files.join(", ")}.`,
+      url: first.url,
+      link: "Open that pull request",
+    });
+  }
+  for (const x of suite.selectors ?? []) {
+    const sel = SELECTORS[x.tool];
+    const n = x.exposed?.length ?? 0;
+    if (suite.prs?.checked && n === 0) continue;
+    out.push({
+      key: "selector",
+      tone: n ? "broken" : "held",
+      label: "Test selection",
+      title: n ? `${n} of the last ${x.read} pull requests changed files ${sel.name} does not follow, by its own docs` : `Tests here are picked by ${sel.name}`,
+      detail: `${sel.name} runs in ${x.hit.path}, line ${x.hit.line}. Its docs: "${sel.quote}"${n ? ` First: #${x.exposed[0].number}, which changed ${x.exposed[0].files.join(", ")}.` : ""}`,
+      url: n ? x.exposed[0].url : x.hit.url,
+      link: n ? "Open that pull request" : "Open that line",
+    });
+  }
+  const removed = suite.removed;
+  if (removed?.checked && removed.total > 0) {
+    const top = removed.prs[0];
+    out.push({
+      key: "removed",
+      tone: "held",
+      label: "Removed tests",
+      title: `${removed.atLeast ? "At least " : ""}${removed.total} ${plural(removed.total, "test was", "tests were")} removed by ${removed.prs.length} merged pull ${plural(removed.prs.length, "request", "requests")}`,
+      detail: `Test definitions removed minus added, per pull request, over the last ${removed.merged} merged: a test moved or renamed counts nothing. Most removals are meant; each is worth a second look. The most: #${top.number}, ${top.net} ${plural(top.net, "test", "tests")}.`,
+      url: top.url,
+      link: "Open that pull request",
+    });
+  }
+  const skips = suite.skips;
+  if (skips?.checked && skips.total > 0) {
+    out.push({
+      key: "skips",
+      tone: "held",
+      label: "Switched off",
+      title: `${skips.total} ${plural(skips.total, "test is", "tests are")} switched off with a skip marker${skips.oldest ? `, the oldest since ${monthYear(skips.oldest.since)}` : ""}`,
+      detail: `In ${skips.files} test ${plural(skips.files, "file", "files")}: ${Object.entries(skips.byKind).map(([k, n]) => `${n} ${k}`).join(", ")}. Counted in this checkout; a conditional skip (skipif, skipIf) is not counted.`,
+      url: skips.oldest?.url ?? "#suite",
+      link: skips.oldest?.url ? "Open the oldest" : "See them all",
+    });
+  }
+  if (suite.android) {
+    out.push({
+      key: "play16k",
+      tone: "held",
+      label: "Google Play",
+      title: "Android native code here: Google Play's 16 KB page rule starts February 1, 2027",
+      detail: `Found: ${suite.android.signals.map((x) => `${x.kind} (${x.path})`).join(", ")}. Android's docs: "${suite.android.quote}" Whether a build already supports 16 KB pages takes a build to tell.`,
+      url: suite.android.url,
+      link: "Read Android's page",
+    });
+  }
+
+  const ORDER = ["falsegreen", "prtarget", "untested", "selector", "tail", "flaky", "removed", "tests", "failures", "skips", "machines", "macos", "unpinned", "play16k", "reruns", "nontest"];
   const ordered = () => out.sort((a, b) => ORDER.indexOf(a.key) - ORDER.indexOf(b.key));
   // What the workflow files allow is read at one commit and stands without a single measured push.
   if (s.wait.n === 0) return ordered();
@@ -132,6 +207,23 @@ export function findings(summary) {
       detail: "Attempts after the first, on the same commit. A run that passes on a second try is often a flaky test or job.",
       url: "#pushes",
       link: "See the pushes",
+    });
+  }
+  const mac = macMinutes(s.minutes);
+  if (mac.minutes > 0 && mac.share >= 0.1) {
+    const lane = (s.machineWait.byLane ?? []).find((l) => l.lane === "macOS");
+    out.push({
+      key: "macos",
+      tone: "run",
+      label: "macOS",
+      title: `macOS jobs used ${percent(mac.share)} of all runner minutes`,
+      detail: `${integer(mac.minutes)} of ${integer(s.minutes.billed)} billed minutes.${
+        s.repo.private
+          ? ` At GitHub's list price a macOS minute is ${perMinute(PER_MINUTE.macOS)} and a Linux minute ${perMinute(PER_MINUTE.Linux)}.`
+          : ` Free on a public repository; on a private one GitHub lists a macOS minute at ${perMinute(PER_MINUTE.macOS)}, a Linux minute at ${perMinute(PER_MINUTE.Linux)}.`
+      }${lane?.p90 ? ` The slowest 10% of macOS jobs sat queued ${duration(lane.p90)} or more.` : ""}`,
+      url: "#runners",
+      link: "See every runner lane",
     });
   }
   if (totalPath > 0 && s.path.nontest / totalPath >= 0.2) {

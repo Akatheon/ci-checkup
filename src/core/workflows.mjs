@@ -41,6 +41,40 @@ export const DOCS = {
     quote: "Workflows that use these triggers must not explicitly check out untrusted code, including from pull request forks.",
     url: "https://docs.github.com/en/actions/reference/security/secure-use",
   },
+  paths: {
+    quote: "The filter determines if a workflow should run by evaluating the changed files and running them against the `paths-ignore` or `paths` list.",
+    pending: "If a workflow is skipped due to path filtering, branch filtering, or a commit message, then checks associated with that workflow will remain in a \"Pending\" state.",
+    url: "https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax",
+  },
+};
+
+/**
+ * Test selectors a workflow can run, each with what its own documentation says it does not follow (read December 13,
+ * 2026). The kit never says a selector missed a failure: it counts the pull requests that changed what the tool's docs
+ * say it does not track, and quotes the docs.
+ */
+export const SELECTORS = {
+  testmon: {
+    name: "pytest-testmon",
+    test: (line) => /(^|\s)--testmon(-\w+)?\b|\s-p\s+testmon\b/.test(line),
+    quote: "testmon does not track: static files (txt, xml, other project assets)",
+    url: "https://testmon.org/local/",
+    blind: "static files (data, templates, txt, xml, json, yaml, sql)",
+  },
+  jest: {
+    name: "Jest --onlyChanged",
+    test: (line) => /\s(--onlyChanged|--changedSince|--lastCommit)\b/.test(line) || (/\bjest\b/.test(line) && /\s-o(\s|$)/.test(line)),
+    quote: "Only works if you're running tests in a git/hg repository at the moment and requires a static dependency graph (ie. no dynamic requires).",
+    url: "https://jestjs.io/docs/cli",
+    blind: "files a test reads without importing them (data, templates, environment files, sql)",
+  },
+  vitest: {
+    name: "Vitest --changed",
+    test: (line) => /\bvitest\b/.test(line) && /\s--changed\b/.test(line),
+    quote: "Useful if you are testing calling CLI commands, because Vite cannot construct a module graph",
+    url: "https://vitest.dev/config/forcereruntriggers",
+    blind: "files a test reads without importing them (data, templates, sql)",
+  },
 };
 
 const indentOf = (line) => line.match(/^\s*/)[0].length;
@@ -139,6 +173,51 @@ export function triggersOn(text, event) {
 }
 
 /**
+ * The `paths` and `paths-ignore` lists under the `pull_request` trigger, with the line each list starts on. Both forms
+ * GitHub takes are read: a YAML list under the key, or a flow list on the key's own line.
+ */
+export function pathFilters(text) {
+  const lines = String(text).split(/\r?\n/);
+  const onAt = lines.findIndex((l) => /^(on|"on"|'on'|true)\s*:/.test(l));
+  if (onAt < 0) return null;
+  const end = blockEnd(lines, onAt, 0);
+  const prAt = lines.findIndex((l, i) => i > onAt && i < end && /^\s+pull_request\s*:\s*(#.*)?$/.test(l));
+  if (prAt < 0) return null;
+  const prEnd = blockEnd(lines, prAt, indentOf(lines[prAt]));
+  const out = { paths: null, pathsIgnore: null, line: null };
+  for (let i = prAt + 1; i < prEnd; i += 1) {
+    const key = keyOf(lines[i]);
+    if (key !== "paths" && key !== "paths-ignore") continue;
+    const flow = valueOf(lines[i]);
+    const list = [];
+    if (flow.startsWith("[")) list.push(...flow.replace(/^\[|\]$/g, "").split(",").map((x) => x.trim().replace(/^['"]|['"]$/g, "")).filter(Boolean));
+    else for (let k = i + 1; k < prEnd && (isBlank(lines[k]) || indentOf(lines[k]) > indentOf(lines[i]) || /^\s*-/.test(lines[k])); k += 1) {
+      const m = lines[k].match(/^\s*-\s*['"]?([^'"#]+?)['"]?\s*(#.*)?$/);
+      if (m) list.push(m[1].trim());
+      else if (!isBlank(lines[k])) break;
+    }
+    out[key === "paths" ? "paths" : "pathsIgnore"] = list;
+    out.line ??= i;
+  }
+  return out.paths || out.pathsIgnore ? out : null;
+}
+
+/** Every literal `NAME: value` in a file (env blocks at any level), each name with all its values. */
+function envValues(lines) {
+  const env = {};
+  for (const line of lines) {
+    const m = line.match(/^\s+([A-Za-z_][A-Za-z0-9_]*)\s*:\s*(.+?)\s*$/);
+    if (m && !m[2].startsWith("${{")) (env[m[1]] ??= []).push(m[2].replace(/^['"]|['"]$/g, ""));
+  }
+  return env;
+}
+
+/** Text with each `${{ env.NAME }}` replaced by every value the file gives NAME. */
+function expandEnv(text, env) {
+  return text.replace(/\$\{\{\s*env\.([A-Za-z_][A-Za-z0-9_]*)\s*\}\}/g, (m, name) => (env[name] ? env[name].join(" ") : m));
+}
+
+/**
  * Every check on one workflow file. `owner` is the repository's own owner: its actions are not third-party.
  * Returns hits `{ kind, path, line (1-based), text }`.
  */
@@ -150,6 +229,7 @@ export function checkWorkflow(path, text, { owner } = {}) {
   // The false-green checks are about what gates a pull request: a workflow on pull_request, pull_request_target or the
   // merge queue. A bot that updates fixtures on a schedule is not a gate.
   const gates = prTarget || triggersOn(text, "pull_request") || triggersOn(text, "merge_group");
+  const env = envValues(lines);
 
   for (const job of jobs) {
     // A name alone is not evidence enough to say a step runs tests: its command has to run them, or, for a step that
@@ -164,11 +244,29 @@ export function checkWorkflow(path, text, { owner } = {}) {
       const read = /toJSON\(\s*steps\s*\)/.test(later) || (step.id && later.includes(`steps.${step.id}.`));
       if (gates && step.continueOnError !== null && stepRunsTests(step) && !read) hit("continue-step", step.continueOnError, { job: job.id, step: step.name });
       if (gates) for (const r of step.run) if (runsTests(r.text) && SWALLOWED.test(r.text)) hit("swallowed", r.line, { job: job.id, step: step.name });
+      // A selector's flag can sit in the run line or in an environment variable the step passes on
+      // (`PYTEST_ARGUMENTS: ${{ env.PYTEST_ARGUMENTS }}`), so the step's own text is read with `env.` values filled in.
+      const testLine = step.run.find((r) => runsTests(r.text));
+      if (gates && testLine) {
+        const text = ` ${expandEnv(lines.slice(step.start, step.end).join(" "), env)}`;
+        for (const [tool, sel] of Object.entries(SELECTORS)) if (sel.test(text)) hit("selector", testLine.line, { job: job.id, step: step.name, tool });
+      }
       if (prTarget && step.uses && /^actions\/checkout@/i.test(step.uses.ref)) {
         const ref = step.with.ref;
         if (ref && /github\.event\.pull_request\.head\.|github\.head_ref|refs\/pull\//.test(ref.value)) hit("pr-target-checkout", ref.line, { job: job.id });
       }
     }
+  }
+
+  // A workflow that may test pull requests: one that runs tests (or calls a reusable workflow, which may) on
+  // pull_request or in the merge queue. Its paths filter, if any, decides which pull requests it tests.
+  const onPr = triggersOn(text, "pull_request");
+  const onQueue = triggersOn(text, "merge_group");
+  const testsHere = jobs.some((j) => j.uses || j.steps.some((st) => st.run.some((r) => runsTests(r.text))));
+  if ((onPr || onQueue) && testsHere) {
+    const filters = onPr && !onQueue ? pathFilters(text) : null;
+    const onAt = lines.findIndex((l) => /^(on|"on"|'on'|true)\s*:/.test(l));
+    hit("pr-tests", filters?.line ?? Math.max(0, onAt), { filtered: Boolean(filters), paths: filters?.paths ?? null, pathsIgnore: filters?.pathsIgnore ?? null });
   }
 
   // Pins: every `uses:` in the file, steps and reusable workflows alike.
@@ -220,10 +318,12 @@ export async function readWorkflowChecks(client, fullName, branch, { maxFiles = 
 
 /** The checks grouped as the report shows them. */
 export function groupChecks(w) {
-  if (!w?.checked) return { falseGreen: [], unpinned: [], prTarget: [] };
+  if (!w?.checked) return { falseGreen: [], unpinned: [], prTarget: [], selectors: [], testers: [] };
   return {
     falseGreen: w.hits.filter((h) => h.kind === "continue-step" || h.kind === "continue-job" || h.kind === "swallowed"),
     unpinned: w.lockfile ? [] : w.hits.filter((h) => h.kind === "unpinned"),
     prTarget: w.hits.filter((h) => h.kind === "pr-target-checkout"),
+    selectors: w.hits.filter((h) => h.kind === "selector"),
+    testers: w.hits.filter((h) => h.kind === "pr-tests"),
   };
 }

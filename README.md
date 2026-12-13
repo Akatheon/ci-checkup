@@ -1,12 +1,12 @@
 # ci-checkup
 
-A free CI checkup for GitHub Actions. One command grades your pipeline from A to F and shows where your pull requests' wait went, which jobs failed and then passed on the same commit, and whether a test step can pass when its tests fail. Every number is measured from your own runs and workflow files, and links to the run or line it came from.
+A free CI checkup for GitHub Actions. One command grades your pipeline from A to F and shows where your pull requests' wait went, which jobs failed and then passed on the same commit, whether a test step can pass when its tests fail, and what happened to your tests: pull requests no test ran on, files your test selector does not follow, tests removed, and tests switched off. Every number is measured from your own runs and workflow files, and links to the run or line it came from.
 
 ```bash
 npx ci-checkup
 ```
 
-Run it in a repository's folder, or name any repository: `npx ci-checkup fastapi/fastapi`. It reads the newest 300 pull-request runs of the last 30 days with your `gh` login or `GH_TOKEN`, writes a one-page report outside your repository and opens it in your browser.
+Run it in a repository's folder, or name any repository: `npx ci-checkup fastapi/fastapi`. It reads the newest 300 pull-request runs of the last 30 days and the changed files of the newest 100 pull requests (about one GitHub request each) with your `gh` login or `GH_TOKEN`, writes a one-page report outside your repository and opens it in your browser.
 
 **In Claude Code**, paste this:
 
@@ -48,7 +48,7 @@ The report shows:
 - runner minutes, and for private repositories the minutes at GitHub's list price;
 - a share card with the grade and the median wait (`.card.svg`, and `.card.png` when Chrome is installed), saved next to the report.
 
-Options: `--days`, `--runs`, `--out`, `--json`, `--no-open`, `--version`, and `--test-steps "<regex>"` when your test steps have names the default misses. The report lists the step names it counted as tests, so you can check.
+Options: `--days`, `--runs`, `--prs` (pull requests read for their changed files, default 100, `0` to skip), `--out`, `--json`, `--no-open`, `--version`, and `--test-steps "<regex>"` when your test steps have names the default misses. The report lists the step names it counted as tests, so you can check.
 
 ## Every test ran?
 

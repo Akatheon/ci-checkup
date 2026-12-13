@@ -33,6 +33,7 @@ async function main() {
       const { values, positionals } = opts({
         days: { type: "string", default: "30" },
         runs: { type: "string", default: "300" },
+        prs: { type: "string", default: "100" },
         "test-steps": { type: "string" },
         out: { type: "string" },
         json: { type: "boolean", default: false },
@@ -54,6 +55,7 @@ async function main() {
         testSteps: values["test-steps"],
         onProgress: progress("Reading"),
         checks: true,
+        prs: Number(values.prs),
       });
       if (process.stderr.isTTY) process.stderr.write("\n");
       if (values.json) {

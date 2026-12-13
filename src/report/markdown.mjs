@@ -49,6 +49,13 @@ export function renderMarkdown(summary) {
     lines.push(`Workflow files: the first ${s.workflows.files} of ${s.workflows.total} were read.`);
     lines.push("");
   }
+  if (s.suite) {
+    const t = s.suite;
+    const read = t.prs?.checked ? `the changed files of ${t.prs.read} pull requests` : `pull requests not read (${t.prs?.reason})`;
+    const skips = t.skips?.checked ? `${t.skips.total} skip ${t.skips.total === 1 ? "marker" : "markers"} in this checkout` : "skipped tests counted only inside a clone";
+    lines.push(`Tests: ${read}; ${skips}.`);
+    lines.push("");
+  }
   if (s.testStepsCounted.length) {
     lines.push("Steps counted as tests: " + s.testStepsCounted.slice(0, 8).map((t) => `\`${t.name}\``).join(", ") + ".");
     lines.push("");

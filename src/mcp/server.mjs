@@ -19,7 +19,7 @@ export const TOOLS = [
   {
     name: "ci_wait_report",
     description:
-      "Where a GitHub repository's pull-request wait went, measured from its own recent GitHub Actions runs: median and slowest-10% wait, the share in test steps on the slowest path, waiting for machines, slowest jobs, runner minutes. Read-only; about one GitHub request per run.",
+      "A CI checkup of a GitHub repository, measured from its own recent GitHub Actions runs and files: an A to F grade, median and slowest-10% pull-request wait and where it went, jobs that failed then passed on the same commit, what the workflow files allow, tests removed by merged pull requests, pull requests a paths filter or a test selector left exposed, and macOS minutes. Read-only; about one GitHub request per run, plus one per pull request read.",
     inputSchema: {
       type: "object",
       properties: {
@@ -27,6 +27,7 @@ export const TOOLS = [
         days: { type: "number", description: "How many days back (default 30)." },
         runs: { type: "number", description: "The most runs to read (default 300)." },
         test_steps: { type: "string", description: "A regular expression for the repository's test step names, when the default misses them." },
+        prs: { type: "number", description: "The most pull requests to read for their changed files (default 100; 0 skips them)." },
       },
       required: ["repository"],
     },
@@ -70,7 +71,7 @@ const text = (t, isError = false) => ({ content: [{ type: "text", text: t }], ..
 export async function callTool(name, args = {}) {
   switch (name) {
     case "ci_wait_report": {
-      const { summary } = await measureRepository(args.repository, { days: args.days, maxRuns: args.runs, testSteps: args.test_steps, checks: true });
+      const { summary } = await measureRepository(args.repository, { days: args.days, maxRuns: args.runs, testSteps: args.test_steps, checks: true, prs: args.prs ?? 100 });
       return text(renderMarkdown(summary));
     }
     case "test_census_diff": {

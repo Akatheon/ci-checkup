@@ -2,7 +2,7 @@ import { KIT, OFFER, nextStep } from "../config.mjs";
 import { day, dollars, duration, escapeHtml as e, integer, percent, short } from "../core/format.mjs";
 import { gradeCheckup } from "../core/grade.mjs";
 import { closingLine } from "../core/metrics.mjs";
-import { DOCS, LOCKFILE, groupChecks } from "../core/workflows.mjs";
+import { DOCS, LOCKFILE, SELECTORS, groupChecks } from "../core/workflows.mjs";
 import { LIST_PRICE_CHECKED, LIST_PRICE_SOURCE } from "../core/pricing.mjs";
 import { ARROW, C, baseCss, brandBar, logo } from "./brand.mjs";
 import { renderCard } from "./card.mjs";
@@ -104,6 +104,63 @@ function pushRow(p) {
 const PUSH_HEAD = `<thead><tr><th>Day</th><th>Commit</th><th class="n">Wait</th><th class="n tsteps">Test steps</th><th class="path">Slowest path</th><th>Result</th></tr></thead>`;
 
 /** Where the report's button goes: the site's start page, tagged so the site can count checkups that led there. */
+/** "2022-09-05" as "Sep 2022". */
+const monYear = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
+const prLink = (p) => `<a href="${e(p.url)}">#${p.number}</a>`;
+
+/** The tests themselves: what merged pull requests removed, what is switched off, and what no test run covered. */
+function suiteSection(s) {
+  const t = s.suite;
+  if (!t) return "";
+  const read = t.prs?.checked ? `The changed files of the newest ${t.prs.read} pull ${t.prs.read === 1 ? "request" : "requests"} updated in the window${t.removed?.checked ? ` (${t.removed.merged} merged)` : ""}` : `Pull requests not read: ${e(t.prs?.reason ?? "not asked for")}`;
+  const local = t.skips?.checked ? ", and this checkout's test files." : ".";
+
+  const rm = t.removed;
+  const removedPanel = `<div class="panel"><h3>Removed by merged pull requests</h3>${
+    !rm?.checked
+      ? `<p class="note" style="margin:0">Not read.</p>`
+      : rm.prs.length
+        ? `<div class="scroll"><table><thead><tr><th>Pull request</th><th class="n">Tests removed</th></tr></thead><tbody>${rm.prs.slice(0, 8).map((p) => `<tr><td>${prLink(p)} ${e(p.title.slice(0, 70))}</td><td class="n">${p.net}</td></tr>`).join("")}</tbody></table></div><p class="note">${rm.atLeast ? "At least " : ""}${rm.total} in all: definitions removed minus added, per pull request, so a test moved or renamed counts nothing.${rm.atLeast ? " A diff too large for GitHub to return can only make this count low." : ""}</p>`
+        : `<p class="note" style="margin:0">None: no merged pull request read removed more test definitions than it added.</p>`
+  }</div>`;
+
+  const sk = t.skips;
+  const skipsPanel = `<div class="panel" id="skips"><h3>Switched off with a skip marker</h3>${
+    !sk?.checked
+      ? `<p class="note" style="margin:0">Not counted: ${e(sk?.reason ?? "no checkout")}. Run <code class="nw">npx ci-checkup</code> inside a clone to count them.</p>`
+      : sk.total
+        ? `<div class="scroll"><table><thead><tr><th>File and line</th><th>Marker</th><th class="n">Since</th></tr></thead><tbody>${sk.items
+            .slice(0, 8)
+            .map((i) => `<tr><td>${i.url ? `<a href="${e(i.url)}">${e(i.file.split("/").pop())}:${i.line}</a>` : `${e(i.file.split("/").pop())}:${i.line}`}</td><td><code>${e(i.kind)}</code></td><td class="n nw">${i.since ? monYear(i.since) : ""}</td></tr>`)
+            .join("")}</tbody></table></div><p class="note">${sk.total} in ${sk.files} test ${sk.files === 1 ? "file" : "files"}. A conditional skip (<code>skipif</code>, <code>skipIf</code>) is not counted.${sk.shallow ? " This clone is shallow, so no line is dated." : ""}</p>`
+        : `<p class="note" style="margin:0">None found in this checkout's test files.</p>`
+  }</div>`;
+
+  const un = t.untested;
+  const untestedPanel = un?.skipped.length
+    ? `<div class="panel warn"><h3>Pull requests no test workflow ran on</h3><p class="note" style="margin-top:0">Every workflow that runs tests here has a paths filter (${un.workflows.map((w) => `<a href="${e(w.url)}"><code>${e(w.path.split("/").pop())}</code></a>`).join(", ")}). These ${un.skipped.length} of ${un.read} pull requests changed more than documentation and matched none:</p><ul class="prs">${un.skipped
+        .slice(0, 8)
+        .map((p) => `<li>${prLink(p)} <span>${e(p.files.join(", "))}</span></li>`)
+        .join("")}</ul><p class="quote">GitHub, on path filters: &ldquo;${e(DOCS.paths.quote)}&rdquo; <a href="${DOCS.paths.url}">Source</a></p></div>`
+    : "";
+
+  const selectorPanels = (t.selectors ?? [])
+    .map((x) => {
+      const sel = SELECTORS[x.tool];
+      const n = x.exposed?.length ?? 0;
+      return `<div class="panel${n ? " warn" : ""}"><h3>Tests picked by ${e(sel.name)}</h3><p class="note" style="margin-top:0">It runs at <a href="${e(x.hit.url)}"><code>${e(x.hit.path.split("/").pop())}:${x.hit.line}</code></a>. ${
+        !t.prs?.checked ? "" : n ? `${n} of the last ${x.read} pull requests changed ${e(sel.blind)}, which its docs say it does not follow:` : `None of the last ${x.read} pull requests changed ${e(sel.blind)}.`
+      }</p>${n ? `<ul class="prs">${x.exposed.slice(0, 8).map((p) => `<li>${prLink(p)} <span>${e(p.files.join(", "))}</span></li>`).join("")}</ul>` : ""}<p class="quote">${e(sel.name)}&rsquo;s docs: &ldquo;${e(sel.quote)}&rdquo; <a href="${e(sel.url)}">Source</a></p></div>`;
+    })
+    .join("");
+
+  const android = t.android
+    ? `<div class="panel"><h3>Google Play&rsquo;s 16 KB page rule</h3><p class="note" style="margin-top:0">Android native code here: ${t.android.signals.map((x) => `${e(x.kind)} (<code>${e(x.path)}</code>)`).join(", ")}. Whether a build already supports 16 KB pages takes a build to tell.</p><p class="quote">Android&rsquo;s docs: &ldquo;${e(t.android.quote)}&rdquo; <a href="${e(t.android.url)}">Source</a></p></div>`
+    : "";
+
+  return `<section class="block" id="suite" aria-labelledby="suite-h"><h2 id="suite-h">What happened to the tests</h2><p class="lede">${read}${local}</p>${untestedPanel}${selectorPanels}<div class="pair">${removedPanel}${skipsPanel}</div>${android}<p class="fine">Test definitions are counted by language: <code>def test_</code>, <code>it(</code> and <code>test(</code>, <code>@Test</code>, <code>func Test</code>, <code>#[test]</code> and their kin, in test files only.</p></section>`;
+}
+
 /**
  * The text a share link fills in, and the links to post it. Only measured figures, and the repository's name only when it
  * is public: a private repository's card is shared by the person who downloads it, never named in a prefilled post.
@@ -241,6 +298,11 @@ tr.hit td.said code{white-space:normal;overflow-wrap:anywhere;word-break:break-w
 .quote a{color:var(--verified)}
 .share{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:36px;align-items:center}
 .share h2{margin-top:0}
+.panel.warn{border-color:rgb(164 68 26/.32)}
+.panel + .panel,.panel + .pair,.pair + .panel{margin-top:16px}
+ul.prs{margin:6px 0 12px;padding:0;list-style:none;font-size:14.5px}
+ul.prs li{padding:5px 0;border-bottom:1px solid var(--rule)}
+ul.prs li span{color:var(--mute);font:400 12.5px var(--mono);overflow-wrap:anywhere}
 .share .links{display:flex;flex-wrap:wrap;gap:10px;margin:4px 0 14px}
 .share .btn{height:40px;padding:0 18px;font-size:14px}
 .share .card{border:1px solid var(--line);border-radius:14px;overflow:hidden;box-shadow:0 18px 40px -32px var(--shadow)}
@@ -371,6 +433,7 @@ export function renderHtml(summary, { generatedAt = new Date().toISOString(), ca
     grade.graded ? ["grade", "How the grade is computed"] : null,
     flakyJobs.length ? ["flaky", "Same commit, different answer"] : null,
     w ? ["workflows", "What the workflow files allow"] : null,
+    s.suite ? ["suite", "What happened to the tests"] : null,
     ["jobs", "Slowest jobs"],
     ["runners", "Runner lanes and test steps"],
     ["turbo", "Akatheon Turbo"],
@@ -441,6 +504,8 @@ ${brandBar({ site: e(KIT.site), tag: "CI checkup", right: "Read-only, measured f
    ${flakyHtml}
 
    ${workflowsHtml}
+
+   ${suiteSection(s)}
 
    <section class="block" id="jobs" aria-labelledby="jobs-h">
     <h2 id="jobs-h">Slowest jobs</h2>
