@@ -24,14 +24,14 @@ export async function measureRepository(
   if (checks) {
     const full = data.repo.full_name;
     summary.workflows = await readWorkflowChecks(gh, full, data.repo.default_branch ?? "main");
-    summary.suite = await readSuite(gh, full, { since: data.requestedSince ?? data.since, prs, cwd, workflows: summary.workflows });
+    summary.suite = await readSuite(gh, full, { since: data.requestedSince ?? data.since, prs, cwd, workflows: summary.workflows, pushes: summary.pushes });
   }
   summary.grade = gradeCheckup(summary);
   return { summary, requests: gh.stats() };
 }
 
 /** The tests themselves: what pull requests removed or left untested, what is switched off, and the Android pointer. */
-export async function readSuite(gh, fullName, { since, prs, cwd, workflows }) {
+export async function readSuite(gh, fullName, { since, prs, cwd, workflows, pushes = [] }) {
   const read = await readPullRequestFiles(gh, fullName, { since, max: prs });
   const checks = groupChecks(workflows);
   const root = localCheckout(fullName, cwd);
@@ -42,7 +42,7 @@ export async function readSuite(gh, fullName, { since, prs, cwd, workflows }) {
     prs: read.checked ? { checked: true, read: read.read, max: read.max } : { checked: false, reason: read.reason },
     removed: removedTests(read),
     // Every workflow file has to be read to say no workflow tested a pull request.
-    untested: workflows?.checked && workflows.total <= workflows.files ? untestedByFilters(read, checks.testers) : null,
+    untested: workflows?.checked && workflows.total <= workflows.files ? untestedByFilters(read, checks.testers, pushes) : null,
     selectors: tools.map((tool) => ({ ...selectorExposure(read, tool), hit: checks.selectors.find((h) => h.tool === tool) })).filter((x) => x.tool),
     skips: root ? skipMarkers(root, fullName) : { checked: false, reason: "ci-checkup ran outside a clone of this repository" },
     android: signals.length ? { signals, ...PLAY_16KB } : null,

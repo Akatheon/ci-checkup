@@ -66,14 +66,19 @@ export function findings(summary) {
   const suite = s.suite ?? {};
   const untested = suite.untested;
   if (untested?.skipped.length) {
-    const first = untested.skipped[0];
-    const n = untested.skipped.length;
+    const seen = untested.skipped.filter((p) => p.confirmed);
+    const first = seen[0] ?? untested.skipped[0];
+    const n = seen.length || untested.skipped.length;
     out.push({
       key: "untested",
-      tone: "broken",
+      tone: seen.length ? "broken" : "held",
       label: "Untested changes",
-      title: `${n} of the last ${untested.read} pull requests changed code and no test workflow ran on ${plural(n, "it", "them")}`,
-      detail: `Every workflow that runs tests here has a paths filter (${untested.workflows.map((w) => base(w.path)).join(", ")}), and these changes matched none. GitHub's docs: "${DOCS.paths.quote}" First: #${first.number}, which changed ${first.files.join(", ")}.`,
+      title: seen.length
+        ? `${n} of the last ${untested.read} pull requests changed code and their CI ran no test`
+        : `${n} of the last ${untested.read} pull requests changed code that no test workflow's paths filter matches`,
+      detail: `Every workflow that runs tests here has a paths filter (${untested.workflows.map((w) => base(w.path)).join(", ")}), and these changes matched none${
+        seen.length ? "; the runs read for them had no test step" : " (today's filters, applied to each pull request's files)"
+      }. GitHub's docs: "${DOCS.paths.quote}" First: #${first.number}, which changed ${first.files.join(", ")}.`,
       url: first.url,
       link: "Open that pull request",
     });

@@ -20,6 +20,18 @@ test("a test selector in a pull-request workflow is named, with its own docs' wo
   assert.equal(checkWorkflow("x.yml", "on: schedule\njobs:\n  t:\n    steps:\n      - run: pytest --testmon\n").filter((h) => h.kind === "selector").length, 0, "a scheduled job gates nothing");
 });
 
+test("a selector is read from the test command and the variables it uses, never from a comment, a name or another command", () => {
+  const on = "on: pull_request\n";
+  const tools = (body) => checkWorkflow("ci.yml", on + body).filter((h) => h.kind === "selector").map((h) => h.tool);
+  assert.deepEqual(tools("jobs:\n  t:\n    steps:\n      - run: |\n          npx jest --ci\n          curl -o out.json https://x\n"), []);
+  assert.deepEqual(tools("jobs:\n  t:\n    steps:\n      - run: |\n          pnpm vitest run\n          git diff --changed\n"), []);
+  assert.deepEqual(tools("jobs:\n  t:\n    steps:\n      - name: Tests (no --testmon here)\n        run: pytest tests/\n"), []);
+  assert.deepEqual(tools("jobs:\n  t:\n    steps:\n      - run: |\n          # we used to pass --testmon\n          pytest tests/\n"), []);
+  const env = "env:\n  PYTEST_ARGUMENTS: -v --testmon\n  PYTEST_ARGUMENTS_NON: -v\n";
+  assert.deepEqual(tools(env + "jobs:\n  t:\n    steps:\n      - env:\n          PYTEST_ARGUMENTS: ${{ env.PYTEST_ARGUMENTS_NON }}\n        run: pytest ${PYTEST_ARGUMENTS} tests/\n"), []);
+  assert.deepEqual(tools(env + "jobs:\n  t:\n    steps:\n      - env:\n          PYTEST_ARGUMENTS: ${{ env.PYTEST_ARGUMENTS }}\n        run: |\n          $args = $env:PYTEST_ARGUMENTS -split ' '\n          pytest @args tests/\n"), ["testmon"]);
+});
+
 test("GitHub's path filter patterns and paths-ignore behave as its docs say", () => {
   assert.ok(globToRegex("**.js").test("a/b/c.js"));
   assert.ok(globToRegex("*.js").test("app.js") && !globToRegex("*.js").test("src/app.js"));
@@ -37,6 +49,9 @@ test("pull requests no test workflow ran on are counted only when every test wor
   const got = untestedByFilters(prs, [filtered]);
   assert.deepEqual(got.skipped.map((p) => p.number), [1], "a docs-only change needs no tests");
   assert.equal(untestedByFilters(prs, [filtered, { ...filtered, filtered: false, paths: null }]), null, "an unfiltered test workflow tests every pull request");
+  const pushes = [{ sha: "abc", pr: null, ranTests: false }];
+  const seen = untestedByFilters(read([pr(1, ["frontend/app.ts"], { headSha: "abc" }), pr(4, ["web/x.ts"], { headSha: "def" })]), [filtered], pushes);
+  assert.deepEqual(seen.skipped.map((p) => [p.number, p.confirmed]), [[1, true], [4, false]], "confirmed only when its runs were read and none ran tests");
   const wf = "on:\n  pull_request:\n    paths: ['backend/**']\njobs:\n  t:\n    steps:\n      - run: pytest\n";
   assert.equal(groupChecks({ checked: true, hits: checkWorkflow("py.yml", wf) }).testers[0].filtered, true);
 });
@@ -103,7 +118,7 @@ test("the tests' findings lead with what no test run covered, and each links to 
     workflows: { checked: true, hits: [] },
     suite: {
       prs: { checked: true, read: 40, max: 100 },
-      untested: { workflows: [{ path: ".github/workflows/py.yml", url: "u" }], read: 40, skipped: [{ number: 7, url: "https://github.com/o/r/pull/7", files: ["web/a.ts"] }] },
+      untested: { workflows: [{ path: ".github/workflows/py.yml", url: "u" }], read: 40, skipped: [{ number: 7, url: "https://github.com/o/r/pull/7", files: ["web/a.ts"], confirmed: true }] },
       selectors: [{ tool: "testmon", name: "pytest-testmon", read: 40, exposed: [{ number: 9, url: "https://github.com/o/r/pull/9", files: ["tests/data.json"] }], hit: { path: ".github/workflows/ci.yml", line: 12, url: "u2" } }],
       removed: { checked: true, merged: 30, total: 5, atLeast: false, prs: [{ number: 3, url: "https://github.com/o/r/pull/3", net: 4 }, { number: 4, url: "x", net: 1 }] },
       skips: { checked: true, total: 12, files: 4, byKind: { "@pytest.mark.skip": 12 }, oldest: { since: "2021-03-04", url: "https://github.com/o/r/blob/x/t.py#L3" } },
@@ -112,7 +127,7 @@ test("the tests' findings lead with what no test run covered, and each links to 
   };
   const f = findings(s);
   assert.deepEqual(f.map((x) => x.key), ["untested", "selector", "removed", "skips", "play16k"]);
-  assert.match(f[0].title, /^1 of the last 40 pull requests changed code and no test workflow ran on it$/);
+  assert.match(f[0].title, /^1 of the last 40 pull requests changed code and their CI ran no test$/);
   assert.match(f[3].title, /oldest since March 2021/);
   for (const x of f) assert.ok(x.url && !/[\u2013\u2014]/.test(`${x.title} ${x.detail}`));
 });

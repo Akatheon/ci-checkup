@@ -138,9 +138,9 @@ function suiteSection(s) {
 
   const un = t.untested;
   const untestedPanel = un?.skipped.length
-    ? `<div class="panel warn"><h3>Pull requests no test workflow ran on</h3><p class="note" style="margin-top:0">Every workflow that runs tests here has a paths filter (${un.workflows.map((w) => `<a href="${e(w.url)}"><code>${e(w.path.split("/").pop())}</code></a>`).join(", ")}). These ${un.skipped.length} of ${un.read} pull requests changed more than documentation and matched none:</p><ul class="prs">${un.skipped
+    ? `<div class="panel warn"><h3>Code changes no test workflow&rsquo;s filter matches</h3><p class="note" style="margin-top:0">Every workflow that runs tests here has a paths filter (${un.workflows.map((w) => `<a href="${e(w.url)}"><code>${e(w.path.split("/").pop())}</code></a>`).join(", ")}). These ${un.skipped.length} of ${un.read} pull requests changed more than documentation and matched none, by today&rsquo;s filters. Marked <b>no test ran</b>: their runs were read and none had a test step.</p><ul class="prs">${un.skipped
         .slice(0, 8)
-        .map((p) => `<li>${prLink(p)} <span>${e(p.files.join(", "))}</span></li>`)
+        .map((p) => `<li>${prLink(p)} ${p.confirmed ? `<b class="tag">no test ran</b> ` : ""}<span>${e(p.files.join(", "))}</span></li>`)
         .join("")}</ul><p class="quote">GitHub, on path filters: &ldquo;${e(DOCS.paths.quote)}&rdquo; <a href="${DOCS.paths.url}">Source</a></p></div>`
     : "";
 
@@ -302,6 +302,7 @@ tr.hit td.said code{white-space:normal;overflow-wrap:anywhere;word-break:break-w
 .panel + .panel,.panel + .pair,.pair + .panel{margin-top:16px}
 ul.prs{margin:6px 0 12px;padding:0;list-style:none;font-size:14.5px}
 ul.prs li{padding:5px 0;border-bottom:1px solid var(--rule)}
+ul.prs .tag{font:600 11px var(--mono);color:var(--ember);margin-right:4px}
 ul.prs li span{color:var(--mute);font:400 12.5px var(--mono);overflow-wrap:anywhere}
 .share .links{display:flex;flex-wrap:wrap;gap:10px;margin:4px 0 14px}
 .share .btn{height:40px;padding:0 18px;font-size:14px}

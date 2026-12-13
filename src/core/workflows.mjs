@@ -202,19 +202,39 @@ export function pathFilters(text) {
   return out.paths || out.pathsIgnore ? out : null;
 }
 
-/** Every literal `NAME: value` in a file (env blocks at any level), each name with all its values. */
+const ENV_LINE = /^\s+([A-Z_][A-Z0-9_]*)\s*:\s*(.+?)\s*$/;
+const ENV_REF = /^\$\{\{\s*env\.([A-Za-z_][A-Za-z0-9_]*)\s*\}\}$/;
+const unquote = (v) => v.replace(/^['"]|['"]$/g, "");
+
+/** Every literal `NAME: value` in a file's env blocks, each name with all its values. */
 function envValues(lines) {
   const env = {};
   for (const line of lines) {
-    const m = line.match(/^\s+([A-Za-z_][A-Za-z0-9_]*)\s*:\s*(.+?)\s*$/);
-    if (m && !m[2].startsWith("${{")) (env[m[1]] ??= []).push(m[2].replace(/^['"]|['"]$/g, ""));
+    const m = line.match(ENV_LINE);
+    if (m && !m[2].startsWith("${{")) (env[m[1]] ??= []).push(unquote(m[2]));
   }
   return env;
 }
 
-/** Text with each `${{ env.NAME }}` replaced by every value the file gives NAME. */
-function expandEnv(text, env) {
-  return text.replace(/\$\{\{\s*env\.([A-Za-z_][A-Za-z0-9_]*)\s*\}\}/g, (m, name) => (env[name] ? env[name].join(" ") : m));
+/** A step's own env block: a literal value, or another variable's values when it is `${{ env.OTHER }}`. */
+function stepEnv(lines, step, env) {
+  const local = {};
+  for (let i = step.start; i < step.end; i++) {
+    const m = lines[i].match(ENV_LINE);
+    if (!m) continue;
+    const ref = m[2].match(ENV_REF);
+    if (ref) local[m[1]] = env[ref[1]] ?? [];
+    else if (!m[2].startsWith("${{")) local[m[1]] = [unquote(m[2])];
+  }
+  return local;
+}
+
+/** A command with the variables it names filled in: `${{ env.X }}`, `$X`, `${X}`, `$env:X` and PowerShell's `@x`. */
+function expandVars(text, vars) {
+  const fill = (m, name) => (vars[name]?.length ? vars[name].join(" ") : m);
+  return text
+    .replace(/\$\{\{\s*env\.([A-Za-z_][A-Za-z0-9_]*)\s*\}\}/g, fill)
+    .replace(/\$env:([A-Za-z_][A-Za-z0-9_]*)|\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)|@([A-Za-z_][A-Za-z0-9_]*)/g, (m, a, b, c, d) => fill(m, a ?? b ?? c ?? d));
 }
 
 /**
@@ -244,12 +264,25 @@ export function checkWorkflow(path, text, { owner } = {}) {
       const read = /toJSON\(\s*steps\s*\)/.test(later) || (step.id && later.includes(`steps.${step.id}.`));
       if (gates && step.continueOnError !== null && stepRunsTests(step) && !read) hit("continue-step", step.continueOnError, { job: job.id, step: step.name });
       if (gates) for (const r of step.run) if (runsTests(r.text) && SWALLOWED.test(r.text)) hit("swallowed", r.line, { job: job.id, step: step.name });
-      // A selector's flag can sit in the run line or in an environment variable the step passes on
-      // (`PYTEST_ARGUMENTS: ${{ env.PYTEST_ARGUMENTS }}`), so the step's own text is read with `env.` values filled in.
-      const testLine = step.run.find((r) => runsTests(r.text));
-      if (gates && testLine) {
-        const text = ` ${expandEnv(lines.slice(step.start, step.end).join(" "), env)}`;
-        for (const [tool, sel] of Object.entries(SELECTORS)) if (sel.test(text)) hit("selector", testLine.line, { job: job.id, step: step.name, tool });
+      // A selector's flag can sit in the test command or in a variable that command uses (`pytest ${PYTEST_ARGUMENTS}`,
+      // set in an env block), so each test command is read with the variables it names filled in. Other commands,
+      // comments and step names in the same step are not read.
+      if (gates) {
+        const vars = { ...env, ...stepEnv(lines, step, env) };
+        const seen = new Set();
+        for (const r of step.run) {
+          if (/^#/.test(r.text)) continue;
+          const assign = r.text.match(/^\$?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.+)$/);
+          if (assign) vars[assign[1]] = [expandVars(assign[2], vars)];
+          const command = ` ${expandVars(r.text.replace(/\s+#\s.*$/, ""), vars)}`;
+          if (!runsTests(r.text) && !/\b(jest|vitest|pytest)\b/.test(command)) continue;
+          for (const [tool, sel] of Object.entries(SELECTORS)) {
+            if (!seen.has(tool) && sel.test(command)) {
+              seen.add(tool);
+              hit("selector", r.line, { job: job.id, step: step.name, tool });
+            }
+          }
+        }
       }
       if (prTarget && step.uses && /^actions\/checkout@/i.test(step.uses.ref)) {
         const ref = step.with.ref;

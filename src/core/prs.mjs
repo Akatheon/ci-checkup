@@ -46,6 +46,7 @@ export async function readPullRequestFiles(client, fullName, { since, max = DEFA
         title: pr.title,
         merged: Boolean(pr.merged_at),
         mergedAt: pr.merged_at,
+        headSha: pr.head?.sha ?? null,
         files: files.map((f) => ({ path: f.filename, status: f.status, patch: f.patch ?? null, additions: f.additions, deletions: f.deletions })),
         partial: files.length >= 100 || pr.changed_files > files.length,
       };
@@ -158,12 +159,13 @@ export function filterRuns(filters, paths) {
 const DOCS_ONLY = /(^|\/)(docs?|documentation|\.github\/ISSUE_TEMPLATE)\/|\.(md|mdx|rst|txt|adoc|png|jpe?g|gif|svg|webp|ico)$|(^|\/)(LICENSE|CHANGELOG|AUTHORS|CODEOWNERS)[^/]*$/i;
 
 /**
- * Pull requests no test workflow ran on, though they changed more than documentation: possible only when every workflow
- * that tests pull requests has a paths filter, and the pull request's changes matched none of them. A workflow without a
- * filter, or in the merge queue, tests every pull request, and then this finds nothing. A pull request with more than 100
- * changed files is left out: GitHub returned only part of its list.
+ * Pull requests whose code changes matched no test workflow's paths filter: possible only when every workflow that tests
+ * pull requests has one. A workflow without a filter, or in the merge queue, tests every pull request, and then this
+ * finds nothing. The filters are today's, on the default branch. A pull request is `confirmed` when its runs were read
+ * (by its head commit) and none ran a counted test step; the others are what the filters say, not what was seen. A pull
+ * request with more than 100 changed files is left out: GitHub returned only part of its list.
  */
-export function untestedByFilters(read, testers) {
+export function untestedByFilters(read, testers, pushes = []) {
   if (!read?.checked || !testers.length || testers.some((t) => !t.filtered)) return null;
   const skipped = [];
   for (const pr of read.prs) {
@@ -171,7 +173,8 @@ export function untestedByFilters(read, testers) {
     const paths = pr.files.map((f) => f.path);
     if (!paths.some((p) => !DOCS_ONLY.test(p))) continue;
     if (!testers.some((t) => filterRuns({ paths: t.paths, pathsIgnore: t.pathsIgnore }, paths))) {
-      skipped.push({ number: pr.number, url: pr.url, title: pr.title, files: paths.filter((p) => !DOCS_ONLY.test(p)).slice(0, 3) });
+      const seen = pushes.filter((p) => (pr.headSha && p.sha === pr.headSha) || p.pr === pr.number);
+      skipped.push({ number: pr.number, url: pr.url, title: pr.title, files: paths.filter((p) => !DOCS_ONLY.test(p)).slice(0, 3), confirmed: seen.length > 0 && !seen.some((p) => p.ranTests) });
     }
   }
   return { workflows: testers.map((t) => ({ path: t.path, url: t.url, paths: t.paths, pathsIgnore: t.pathsIgnore })), read: read.prs.filter((p) => !p.partial).length, skipped };
