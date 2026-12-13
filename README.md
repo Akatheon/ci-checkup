@@ -162,7 +162,7 @@ Node.js 20 or later, no dependencies. Run any command with `npx ci-checkup <comm
 
 ## Help and community
 
-Questions about a report, a finding you would like explained, or a check you want added: ask in the [Akatheon Turbo Discord](https://discord.gg/AZnABqSH5), or open an issue in this repository.
+Questions about a report, a finding you would like explained, or a check you want added: ask in the [Akatheon Turbo Discord](https://discord.gg/vVTNN4ZYhU), or open an issue in this repository.
 
 ## Licence
 

@@ -1,6 +1,6 @@
 {
   "name": "ci-checkup",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "A free CI checkup for GitHub Actions. Run /ci-checkup:run: where your pull requests' wait went, measured from your own runs, every number linked to its run. Then check by name that every test still runs, and verify Akatheon Turbo receipts offline.",
   "author": {
     "name": "Akatheon",

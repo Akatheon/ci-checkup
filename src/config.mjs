@@ -2,14 +2,14 @@
 export const KIT = {
   name: "CI checkup by Akatheon Turbo",
   package: "ci-checkup",
-  version: "0.3.0",
+  version: "0.3.1",
   repository: "Akatheon/ci-checkup",
   site: "https://turbo.akatheon.com",
   start: "https://turbo.akatheon.com/start",
   verify: "https://turbo.akatheon.com/verify",
   contact: "hello@akatheon.com",
   /** The Akatheon Turbo community on Discord: questions about a report, a check to add, help with a setup. */
-  discord: "https://discord.gg/AZnABqSH5",
+  discord: "https://discord.gg/vVTNN4ZYhU",
   /** The free shadow audit's length, as turbo.akatheon.com/start offers it. */
   shadowDays: 14,
 };

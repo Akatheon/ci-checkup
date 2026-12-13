@@ -4,7 +4,7 @@ description: Use when someone wants to try Akatheon Turbo, run a shadow audit, o
 license: MIT
 compatibility: GitHub Actions on Linux x64 runners; pytest, Vitest or Jest.
 metadata:
-  version: "0.3.0"
+  version: "0.3.1"
   homepage: https://turbo.akatheon.com/start
 ---
 
@@ -73,4 +73,4 @@ Shadow mode runs the whole suite as today. Each job's summary shows which tests 
 
 Read the job summaries together: what would have been skipped, and whether any skip would have missed a failure. Turning enforce on, the merge-queue backstop (every test runs before merge) and signing receipts with the team's own key are in the Turbo README and at https://turbo.akatheon.com/docs.
 
-If the person gets stuck at any step, the Akatheon Turbo community answers setup questions on Discord: https://discord.gg/AZnABqSH5
+If the person gets stuck at any step, the Akatheon Turbo community answers setup questions on Discord: https://discord.gg/vVTNN4ZYhU

@@ -4,7 +4,7 @@ description: Use when someone asks for a CI checkup, "why is CI slow?", "grade o
 license: MIT
 compatibility: Needs Node.js 20+ and a GitHub login (the GitHub CLI's `gh auth login`, or GH_TOKEN). Reads GitHub Actions runs; writes one HTML file outside the repository.
 metadata:
-  version: "0.3.0"
+  version: "0.3.1"
   homepage: https://turbo.akatheon.com
 ---
 
