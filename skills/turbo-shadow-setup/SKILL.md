@@ -72,3 +72,5 @@ Shadow mode runs the whole suite as today. Each job's summary shows which tests 
 ## After the audit
 
 Read the job summaries together: what would have been skipped, and whether any skip would have missed a failure. Turning enforce on, the merge-queue backstop (every test runs before merge) and signing receipts with the team's own key are in the Turbo README and at https://turbo.akatheon.com/docs.
+
+If the person gets stuck at any step, the Akatheon Turbo community answers setup questions on Discord: https://discord.gg/AZnABqSH5

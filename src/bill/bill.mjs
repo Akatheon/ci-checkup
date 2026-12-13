@@ -123,7 +123,7 @@ ${brandBar({ site: e(KIT.site), tag: "CI bill", right: "Read-only, measured from
 <p class="note">Re-runs: ${integer(b.rerunMinutes)} minutes in attempts after the first.${b.rate ? ` Pull-request wait at your rate of ${dollars(b.rate)} an hour: ${dollars(b.pr.engineerCost)}.` : ""}</p></div>
 </section>
 <section class="close"><p class="kicker"><span class="bolt"></span>Proof on your own commits</p><p><strong>${e(b.closing)}</strong> ${e(nextStep(b.repo.private, { withLink: false }))}</p><p class="cta"><a class="btn btn-primary" href="${e(offerUrl(b.repo.private, "bill"))}">${b.repo.private ? `Start the free ${KIT.shadowDays}-day shadow audit` : "Add Turbo in shadow mode, free"}${ARROW}</a></p></section>
-<p class="note">Billed minutes round each job up to a whole minute, as GitHub bills them. Dollars use GitHub's list price for standard hosted runners (${e(LIST_PRICE_CHECKED)}, <a href="${LIST_PRICE_SOURCE}">source</a>); a contract may differ. Self-hosted runners are not billed by GitHub and are not counted. Made with the ${e(KIT.name)} ${e(KIT.version)} on ${day(generatedAt)}; this file stays on your machine unless you share it.</p>
+<p class="note">Billed minutes round each job up to a whole minute, as GitHub bills them. Dollars use GitHub's list price for standard hosted runners (${e(LIST_PRICE_CHECKED)}, <a href="${LIST_PRICE_SOURCE}">source</a>); a contract may differ. Self-hosted runners are not billed by GitHub and are not counted. Made with the ${e(KIT.name)} ${e(KIT.version)} on ${day(generatedAt)}; this file stays on your machine unless you share it. Questions: <a href="${e(KIT.discord)}">the Akatheon Turbo Discord</a>.</p>
 </main></body></html>
 `;
 }

@@ -54,3 +54,16 @@ test("every Action the kit shows is pinned by its full commit SHA, with the vers
   }
   assert.ok(seen >= 6);
 });
+
+test("the Discord invite is one address wherever the kit prints it", async () => {
+  const { readdirSync } = await import("node:fs");
+  const { KIT } = await import("../src/config.mjs");
+  assert.match(KIT.discord, /^https:\/\/discord\.gg\/[A-Za-z0-9-]{2,32}$/);
+  assert.ok(readme.includes(KIT.discord), "README");
+  assert.ok(HELP.includes(KIT.discord), "--help");
+  const files = ["README.md", ...readdirSync(new URL("../skills/", import.meta.url)).map((d) => `skills/${d}/SKILL.md`)];
+  for (const file of files) {
+    const text = readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
+    for (const [link] of text.matchAll(/https:\/\/discord\.(?:gg|com\/invite)\/[A-Za-z0-9-]+/g)) assert.equal(link, KIT.discord, file);
+  }
+});

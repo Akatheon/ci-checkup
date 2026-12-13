@@ -27,4 +27,5 @@ Usage:
 
 Reports are written to a ci-checkup folder in your system's temporary folder and opened in your browser (--out chooses the file).
 GitHub access: GH_TOKEN, GITHUB_TOKEN, or your GitHub CLI login (gh auth login). The token is never printed or stored.
+Questions, or a check you would like added: the Akatheon Turbo Discord, ${KIT.discord}
 `;

@@ -8,6 +8,8 @@ export const KIT = {
   start: "https://turbo.akatheon.com/start",
   verify: "https://turbo.akatheon.com/verify",
   contact: "hello@akatheon.com",
+  /** The Akatheon Turbo community on Discord: questions about a report, a check to add, help with a setup. */
+  discord: "https://discord.gg/AZnABqSH5",
   /** The free shadow audit's length, as turbo.akatheon.com/start offers it. */
   shadowDays: 14,
 };

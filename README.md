@@ -160,6 +160,10 @@ Every definition lives in one place, [src/core/metrics.mjs](src/core/metrics.mjs
 
 Node.js 20 or later, no dependencies. Run any command with `npx ci-checkup <command>`, or install once with `npm install -g ci-checkup` to get `ci-checkup` and `ci-checkup-mcp`. Formerly published as `@akatheon/ci-kit`. The GitHub token is read from `GH_TOKEN`, `GITHUB_TOKEN` or `gh auth token`, kept in memory and never printed or written. The tools talk only to the GitHub API; the share card's PNG is drawn by your own Chrome, offline.
 
+## Help and community
+
+Questions about a report, a finding you would like explained, or a check you want added: ask in the [Akatheon Turbo Discord](https://discord.gg/AZnABqSH5), or open an issue in this repository.
+
 ## Licence
 
 MIT. The reports embed the Fraunces and Geist typefaces, under the SIL Open Font License 1.1 (`assets/fonts`). Akatheon Turbo itself is a separate product: [turbo.akatheon.com](https://turbo.akatheon.com).

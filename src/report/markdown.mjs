@@ -1,4 +1,4 @@
-import { OFFER, nextStep } from "../config.mjs";
+import { KIT, OFFER, nextStep } from "../config.mjs";
 import { day, dollars, duration, integer, percent } from "../core/format.mjs";
 import { gradeCheckup } from "../core/grade.mjs";
 import { closingLine } from "../core/metrics.mjs";
@@ -59,5 +59,7 @@ export function renderMarkdown(summary) {
   lines.push("");
   lines.push(`- ${s.repo.private ? OFFER.private : OFFER.public}`);
   lines.push(`- ${OFFER.guarantees} Terms: ${OFFER.terms}`);
+  lines.push("");
+  lines.push(`Questions about this checkup: the Akatheon Turbo Discord, ${KIT.discord}`);
   return lines.join("\n");
 }

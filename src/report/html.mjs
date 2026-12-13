@@ -243,6 +243,8 @@ footer .wrap{padding-top:44px;padding-bottom:44px}
 .strip{display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap;margin-top:28px;padding-top:24px;border-top:1px solid var(--rule)}
 .strip p{margin:0;font:400 12.5px/1.5 var(--mono);color:var(--faint)}
 .strip a{color:var(--ink2);text-decoration:none;font:400 12.5px var(--mono);letter-spacing:.06em}
+.strip .links{display:flex;gap:22px;flex-wrap:wrap}
+.strip a:hover{color:var(--ink)}
 @media (max-width:1279px){.layout{grid-template-columns:minmax(0,1fr)}.toc{display:none}}
 @media (max-width:1023px){.wrap{padding:0 40px}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.stat:nth-child(3){padding-left:0;border-left:0}.stat:nth-child(n+3){border-top:1px solid var(--line)}.legend{grid-template-columns:repeat(2,minmax(0,1fr))}.finds,.pair,.share{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:767px){.head{grid-template-columns:minmax(0,1fr)}.head .seal{grid-column:1;grid-row:auto;flex-direction:row;justify-content:flex-start;gap:16px;margin:22px 0 0;order:3}.head .seal svg{width:96px}}
@@ -479,7 +481,7 @@ ${brandBar({ site: e(KIT.site), tag: "CI checkup", right: "Read-only, measured f
   <div class="strip">
    ${logo({ ink: "#13122a", height: 26, id: "au-foot" })}
    <p>Made with ${e(KIT.package)} ${e(KIT.version)} on ${day(generatedAt)}. This file stays on your machine unless you share it. Run your own: npx ci-checkup</p>
-   <a href="${e(KIT.site)}">turbo.akatheon.com</a>
+   <span class="links"><a href="${e(KIT.discord)}">Ask in Discord</a><a href="${e(KIT.site)}">turbo.akatheon.com</a></span>
   </div>
  </div>
 </footer>

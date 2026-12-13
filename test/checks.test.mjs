@@ -206,6 +206,7 @@ test("the summary leads with the grade and ends on the offer, with no agent talk
   assert.doesNotMatch(out, /250 verified pushes/);
   assert.match(renderMarkdown({ ...s, repo: { ...s.repo, private: true } }), /250 verified pushes/);
   assert.doesNotMatch(out, /\b(agent|Claude|reply yes)\b/i);
+  assert.match(out.split("\n").at(-1), /^Questions about this checkup: the Akatheon Turbo Discord, https:\/\/discord\.gg\//);
 });
 
 test("a continue-on-error test step whose result a later step reads is not counted (retry and report)", () => {
@@ -267,6 +268,7 @@ test("the report draws the grade, the flaky rows and every workflow hit, each li
   assert.match(html, /chip bad">Passes when tests fail/);
   assert.match(html, /chip bad">Checks out pull request code/);
   assert.match(html, /chip held">Pinned to a tag/);
+  assert.match(html, /<a href="https:\/\/discord\.gg\/[A-Za-z0-9-]+">Ask in Discord<\/a>/);
   assert.doesNotMatch(html, /a comment with https:\/\/example.com/, "a trailing comment is not printed");
   for (const quote of [DOCS.continueStep.quote, DOCS.prTarget.quote, DOCS.pinning.quote]) assert.ok(html.includes(quote.replace(/"/g, "&quot;")) || html.includes(quote), quote);
   assert.match(html, /\/tmp\/x\.card\.png/);
