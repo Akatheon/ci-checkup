@@ -194,7 +194,9 @@ export function selectorExposure(read, tool) {
   if (!read?.checked || !BLIND[tool]) return null;
   const exposed = [];
   for (const pr of read.prs) {
-    const files = pr.files.map((f) => f.path).filter((p) => BLIND[tool].test(p) && !NOT_BLIND.test(p));
+    // A file the pull request added usually arrives with the tests that read it, and a selector runs new tests: only a
+    // changed, renamed or removed file is one the selector can miss.
+    const files = pr.files.filter((f) => f.status !== "added").map((f) => f.path).filter((p) => BLIND[tool].test(p) && !NOT_BLIND.test(p));
     if (files.length) exposed.push({ number: pr.number, url: pr.url, title: pr.title, files: files.slice(0, 3) });
   }
   return { tool, name: SELECTORS[tool].name, read: read.prs.length, exposed };

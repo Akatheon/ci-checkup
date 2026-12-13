@@ -74,6 +74,8 @@ test("selector exposure counts files the tool's docs say it does not follow, nev
   const prs = read([pr(1, ["tests/fixtures/data.json"]), pr(2, ["uv.lock", "requirements.txt", "docs/a.yml"]), pr(3, ["src/app.py"])]);
   assert.deepEqual(selectorExposure(prs, "testmon").exposed.map((p) => p.number), [1]);
   assert.deepEqual(selectorExposure(read([pr(5, [".env.test"]), pr(6, ["src/a.ts"])]), "jest").exposed.map((p) => p.number), [5]);
+  // A data file added with the tests that read it is not exposure: the selector runs the new tests.
+  assert.deepEqual(selectorExposure(read([pr(7, [{ path: "tests/data/new.txt", status: "added", patch: null, deletions: 0 }, "tests/test_new.py"])]), "testmon").exposed, []);
 });
 
 test("skip markers are counted in a checkout's test files, dated, and conditional skips left out", () => {
