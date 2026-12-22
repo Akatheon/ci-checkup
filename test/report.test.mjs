@@ -74,3 +74,15 @@ test("a report with no slowest path to draw leaves the drawing and the bar out",
   assert.doesNotMatch(html, /<figure class="fig">/);
   assert.doesNotMatch(html, /id="wait"/);
 });
+
+test("the JSON carries every finding in order, each with its fix and prompt, and one prompt for all", async () => {
+  const { checkupJson } = await import("../src/report/json.mjs");
+  const { gradeCheckup } = await import("../src/core/grade.mjs");
+  const s = summary();
+  s.grade = gradeCheckup(s);
+  const out = JSON.parse(JSON.stringify(checkupJson(s)));
+  assert.deepEqual(out.findings.map((f) => f.id), findings(s).map((f) => f.key));
+  for (const f of out.findings) assert.ok(f.fix && f.fixPrompt);
+  assert.ok(out.fixAllPrompt.length > 200);
+  assert.equal(out.wait.median, 300);
+});

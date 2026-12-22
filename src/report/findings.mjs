@@ -216,7 +216,7 @@ export function findings(summary) {
       tone: "held",
       label: "Replaced runs",
       title: `${sup.runs} runs kept going after a newer push replaced them, for ${integer(sup.minutes)} runner minutes`,
-      detail: `Their answer was about a commit that was already out of date, and they held machines the new push needed. Most of it: ${sup.workflows
+      detail: `Their answer was about a commit that was already out of date. Most of it: ${sup.workflows
         .slice(0, 2)
         .map((w) => `${w.workflow} (${integer(w.minutes)} minutes)`)
         .join(", ")}.`,

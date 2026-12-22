@@ -40,6 +40,8 @@ After changing a file in .github/workflows, run `npx -y ci-checkup@latest workfl
 
 **Get it every Monday.** The report has a ready workflow to copy: the grade in the job summary and the report as an artifact, on GitHub's own token.
 
+The same checkup is also a GitHub Action, `Akatheon/ci-checkup` ([action.yml](action.yml)): pin it to the commit shown on the [releases page](https://github.com/Akatheon/ci-checkup/releases).
+
 **Show the grade.** At a B or better, the report gives you a README badge.
 
 ## Install it as a skill, plugin or MCP server
