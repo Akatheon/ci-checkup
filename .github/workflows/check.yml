@@ -1,5 +1,5 @@
 # The kit checks itself: its tests, the guard (without the sealed list, which never leaves the machines that hold it),
-# and both Actions run from this commit on a real runner.
+# and every Action runs from this commit on a real runner.
 name: check
 
 on:
@@ -62,13 +62,20 @@ jobs:
         with:
           public-key: 5ed517120c2b6f45316c1549d0c7eac4570bb6a470fdb23f7ce7932f29de37b9
 
-      - name: Both Actions answered
+      - id: files
+        uses: ./
+        with:
+          mode: workflows
+
+      - name: Every Action answered
         env:
           VERDICT: ${{ steps.census.outputs.verdict }}
           CHECKED: ${{ steps.receipts.outputs.checked }}
           INVALID: ${{ steps.receipts.outputs.invalid }}
+          FINDINGS: ${{ steps.files.outputs.findings }}
         run: |
           echo "census: $VERDICT; receipts checked: $CHECKED, not valid: $INVALID"
           test -n "$VERDICT"
           test "$CHECKED" = "1"
           test "$INVALID" = "0"
+          test "$FINDINGS" = "0"

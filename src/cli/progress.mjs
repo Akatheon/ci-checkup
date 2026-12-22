@@ -31,7 +31,8 @@ export function createProgress(stream = process.stderr) {
       }
       const q = Math.floor(share() * 4);
       // The share can dip when a phase learns its size late: only ever report forward.
-      if (q > quarter && q > 0) {
+      // The runs are the bulk of the read, so nothing is said until their number is known, and the end says itself.
+      if (state.runs && q > quarter && q > 0 && q < 4) {
         quarter = q;
         stream.write(`${q * 25}%: ${words()} read\n`);
       }

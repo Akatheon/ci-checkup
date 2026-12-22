@@ -142,7 +142,9 @@ export function findings(summary) {
   // What the workflow files allow is read at one commit and stands without a single measured push.
   if (s.wait.n === 0) return ordered();
 
-  if (s.wait.p90Push) {
+  // Where even the slow pushes answer within five minutes, the shape of the wait is no problem to fix.
+  const slow = s.wait.p90 >= 300;
+  if (s.wait.p90Push && slow) {
     out.push({
       key: "tail",
       tone: "run",
@@ -153,7 +155,7 @@ export function findings(summary) {
       link: "Open that run",
     });
   }
-  if (s.testShare !== null && s.testShare >= 0.15) {
+  if (s.testShare !== null && s.testShare >= 0.15 && slow) {
     out.push({
       key: "tests",
       tone: "run",
@@ -250,7 +252,7 @@ export function findings(summary) {
       link: "See every runner lane",
     });
   }
-  if (totalPath > 0 && s.path.nontest / totalPath >= 0.2) {
+  if (totalPath > 0 && s.path.nontest / totalPath >= 0.2 && slow) {
     out.push({
       key: "nontest",
       tone: "run",

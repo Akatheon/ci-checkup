@@ -100,7 +100,7 @@ test("away from a terminal, progress is a few plain lines", () => {
   p.start("o/r");
   for (let i = 1; i <= 100; i++) p.update("runs", i, 100);
   p.end();
-  assert.equal(out.trim().split("\n").length, 5);
+  assert.equal(out.trim().split("\n").length, 4);
   assert.doesNotMatch(out, /\x1b|\r/);
 });
 

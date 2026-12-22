@@ -280,7 +280,7 @@ test("the report draws the grade, the flaky rows and every workflow hit, each li
   assert.match(html, /href="https:\/\/x\.com\/intent\/post\?text=o%2Fr(&#39;|')s%20CI%20gets%20an?%20[A-F]%20/);
   assert.doesNotMatch(html, /a comment with https:\/\/example.com/, "a trailing comment is not printed");
   for (const quote of [DOCS.continueStep.quote, DOCS.prTarget.quote, DOCS.pinning.quote]) assert.ok(html.includes(quote.replace(/"/g, "&quot;")) || html.includes(quote), quote);
-  assert.match(html, /\/tmp\/x\.card\.png/);
+  assert.match(html, /<code>x\.card\.png<\/code>/);
   assert.doesNotMatch(html, /[\u2013\u2014]/);
   assert.match(s.grade.note, /first 60 of 64/);
 });
