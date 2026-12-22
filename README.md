@@ -1,54 +1,73 @@
 # ci-checkup
 
-A free CI checkup for GitHub Actions. One command grades your pipeline from A to F and shows where your pull requests' wait went, which jobs failed and then passed on the same commit, whether a test step can pass when its tests fail, and what happened to your tests: pull requests no test ran on, files your test selector does not follow, tests removed, and tests switched off. Every number is measured from your own runs and workflow files, and links to the run or line it came from.
+**What grade does your CI get?** One command reads your repository's own GitHub Actions runs, grades the pipeline from A to F, and hands you the fix for everything it finds.
 
 ```bash
 npx ci-checkup
 ```
 
-Run it in a repository's folder, or name any repository: `npx ci-checkup fastapi/fastapi`. It reads the newest 300 pull-request runs of the last 30 days and the changed files of the newest 100 pull requests (about one GitHub request each) with your `gh` login or `GH_TOKEN`, writes a one-page report outside your repository and opens it in your browser.
+![A CI checkup report: the grade, the median pull-request wait, and how it compares with popular public projects](https://raw.githubusercontent.com/Akatheon/ci-checkup/main/assets/report.png)
 
-**In Claude Code**, paste this:
+Run it in a repository's folder, or on any public one: `npx ci-checkup fastapi/fastapi`. It takes about a minute, changes nothing, and opens a one-page report.
+
+**With a coding agent**, paste this into Claude Code, Codex, Cursor or Gemini CLI:
 
 ```text
 Run `npx -y ci-checkup@latest` here. Show me our grade and the findings with their links, then offer to fix the first one.
 ```
 
-Or install the plugin and run `/ci-checkup:run`:
+## What it catches
 
-```bash
-claude plugin install ci-checkup --marketplace Akatheon/ci-checkup
+- **Tests that fail while the check stays green**: `continue-on-error: true` or `|| true` on a test step, linked to the line.
+- **Flaky jobs**: failed, then passed on the same commit, linked to both attempts.
+- **Runs nobody stopped**: still going after a newer push replaced them, with the minutes they used.
+- **Where the wait goes**: queued for a machine, setup, tests, or jobs that ran no tests at all.
+- **Untrusted code beside your secrets**: `pull_request_target` workflows that check out the pull request's code, and actions pinned to a tag that can be moved.
+- **Tests that quietly disappeared**: removed by merged pull requests, switched off with a skip marker, or never run because of a paths filter.
+- **How you compare**: your median wait beside popular public projects, measured by this same tool.
+
+Every number links to the run or line it came from. Every finding has a fix, and a prompt your coding agent can act on. No figure is a forecast.
+
+## Keep it that way
+
+**Let your agent watch.** Add this to AGENTS.md or CLAUDE.md:
+
+```text
+After changing a file in .github/workflows, run `npx -y ci-checkup@latest workflows` and fix what it reports. When CI feels slow or a test flakes, run `npx -y ci-checkup@latest`.
 ```
 
-| Tool | What it answers | How you run it |
-|---|---|---|
-| **The checkup** | What grade does our CI get? How long do pull requests wait, where does the wait go, which jobs flake, and can a test step pass when its tests fail? | `npx ci-checkup`, or `/ci-checkup:run` in Claude Code |
-| **Every test ran?** | Did any test that ran on `main` silently stop running on this pull request? | A GitHub Action after your test step |
-| **Turbo receipts checked** | Is each Akatheon Turbo receipt in this run signed with our key and unchanged? | A GitHub Action, or `ci-checkup verify-receipt` offline |
-| **CI bill** | What did CI cost this month, by event, workflow and runner? | `ci-checkup bill owner/repo --pdf` |
-| **PR wait index** | How do public projects compare? | `ci-checkup index --list projects.txt` |
-| **MCP server** | The same answers for any coding agent | `ci-checkup-mcp` |
+`ci-checkup workflows` reads the workflow files on disk, offline and in under a second. Add `--strict` to fail when a test failure is hidden or untrusted code runs beside secrets.
 
-The measuring tools are read-only: they trigger no run, open no pull request and change nothing in your repository, and their reports are files on your machine until you share them. The two setup skills (`every-test-ran`, `turbo-shadow-setup`) edit a workflow only after showing you the change and asking. No figure is a forecast: every number is measured from GitHub's own run records and links to the runs it came from.
+**Get it every Monday.** The report has a ready workflow to copy: the grade in the job summary and the report as an artifact, on GitHub's own token.
 
-## The checkup
+**Show the grade.** At a B or better, the report gives you a README badge.
 
-```bash
-npx ci-checkup fastapi/fastapi
+## Install it as a skill, plugin or MCP server
+
+| For | Run |
+|---|---|
+| Any agent that reads `SKILL.md` | `npx skills add Akatheon/ci-checkup --skill ci-checkup` |
+| Claude Code | `claude plugin install ci-checkup --marketplace Akatheon/ci-checkup`, then `/ci-checkup:run` |
+| Gemini CLI | `gemini extensions install https://github.com/Akatheon/ci-checkup` |
+| Any MCP client | `npx -y ci-checkup mcp` |
+
+```json
+{ "mcpServers": { "ci-checkup": { "command": "npx", "args": ["-y", "ci-checkup", "mcp"] } } }
 ```
 
-The report shows:
+MCP tools: `ci_checkup`, `check_workflow_files`, `test_census_diff`, `verify_turbo_receipt`, and `turbo_savings`, which does not predict a saving: it returns the measured share of wait in test steps and how a 14-day shadow run measures the rest.
 
-- a pipeline grade from A to F: 100 points, less the points beside each thing it measured, every deduction listed with its figure (no grade under 5 pushes);
-- the median pull-request wait and the slowest 10%, each linked to its run;
-- where the wait went on its slowest path: waiting for a machine, steps before the tests, test steps, steps after, jobs that ran no tests;
-- jobs that failed on one attempt and passed on a later attempt of the same run, linked to both attempts;
-- what the default branch's workflow files allow, each hit linked to its line: test steps or jobs that report success when their tests fail (`continue-on-error: true`, `|| true`), `pull_request_target` workflows that check out pull-request code, and third-party actions pinned to a tag instead of a commit, each with GitHub's own words on it;
-- failed pushes, the slowest jobs and the slowest runner lane;
-- runner minutes, and for private repositories the minutes at GitHub's list price;
-- a share card with the grade and the median wait (`.card.svg`, and `.card.png` when Chrome is installed), saved next to the report.
+The plugin also has `every-test-ran`, `verify-receipts` and `turbo-shadow-setup` (adds Akatheon Turbo in shadow mode, where every test still runs). The setup skills show you the change and ask before editing anything. Installed as `turbo-ci` before? Run `/plugin install ci-checkup@akatheon` once if the skills do not load.
 
-Options: `--days`, `--runs`, `--prs` (pull requests read for their changed files, default 100, `0` to skip), `--out`, `--json`, `--no-open`, `--version`, and `--test-steps "<regex>"` when your test steps have names the default misses. The report lists the step names it counted as tests, so you can check.
+## Options
+
+`--days` (30), `--runs` (300), `--prs` (pull requests read for their changed files, 100, `0` to skip), `--out`, `--json` (everything as data, with a prompt per finding), `--no-open`, `--version`, and `--test-steps "<regex>"` when your test steps have names the default misses. The report lists the step names it counted as tests, so you can check.
+
+A share card (`.card.svg`, and `.card.png` when Chrome is installed) is saved next to the report.
+
+## How the comparison is made
+
+[assets/benchmark.json](assets/benchmark.json) holds the median pull-request wait of the public projects it lists, each measured by this tool from its newest 150 pull-request runs of the last 30 days. A project is listed with 8 or more measured pushes that ran tests. The waits are not tied to names; only quick projects graded A are named. If your repository is in the list, it is compared with the others.
 
 ## Every test ran?
 
@@ -126,23 +145,6 @@ ci-checkup bill your-org/your-repo --days 30 --pdf
 ```
 
 One printable page: runner minutes by event, workflow and runner, dollars at GitHub's list price for private repositories, the share of job time in test steps, re-run minutes, and the hours pull requests spent waiting (in dollars only if you pass `--rate`, your hourly cost). A team that would rather not use a personal token can install a GitHub App with read-only Actions access ([app/manifest.json](app/manifest.json)) and pass `--app-id` and `--app-key <private key file>`.
-
-## Claude Code plugin
-
-```text
-/plugin marketplace add Akatheon/ci-checkup
-/plugin install ci-checkup@akatheon
-```
-
-Skills: `run` (the checkup), `every-test-ran`, `verify-receipts`, and `turbo-shadow-setup` (adds Akatheon Turbo in shadow mode, where every test still runs: it shows you the change and, on your yes, opens it as a pull request for your team to review). The skills follow the open Agent Skills format, so other agents that read `SKILL.md` can use them too. Installed as `turbo-ci` before? Claude Code moves your settings to the new name; if the skills do not load, run `/plugin install ci-checkup@akatheon` once.
-
-## MCP server
-
-```json
-{ "mcpServers": { "ci-checkup": { "command": "npx", "args": ["-y", "-p", "ci-checkup", "ci-checkup-mcp"] } } }
-```
-
-Tools: `ci_wait_report`, `test_census_diff`, `verify_turbo_receipt`, and `turbo_savings`, which does not predict a saving: it returns the measured share of wait in test steps and how a 14-day shadow run measures the rest.
 
 ## How the numbers are defined
 

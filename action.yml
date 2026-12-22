@@ -1,0 +1,61 @@
+name: "CI checkup"
+description: "Grades your CI from A to F from its own runs: pull-request wait, flaky jobs, tests that pass when they fail. Read-only."
+author: "Akatheon"
+branding:
+  icon: "activity"
+  color: "green"
+
+inputs:
+  repository:
+    description: "The repository to check, owner/name. Default: this one."
+    required: false
+    default: ${{ github.repository }}
+  mode:
+    description: "auto (default: the workflow files alone on a pull request, the full checkup on anything else), full, or workflows. The full checkup makes about one GitHub request per run it reads (up to 440), and a repository's Actions token has 1,000 an hour, so run it on a schedule."
+    required: false
+    default: "auto"
+  runs:
+    description: "The most pull-request runs the full checkup reads."
+    required: false
+    default: "300"
+  strict:
+    description: "true: fail the job when a workflow file hides a test failure or runs pull request code beside secrets. Default: report only."
+    required: false
+    default: "false"
+  github-token:
+    description: "Reads runs, workflow files and pull requests. Needs actions: read, contents: read and pull-requests: read."
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  grade:
+    description: "A to F, or empty when there were too few pushes to grade."
+    value: ${{ steps.checkup.outputs.grade }}
+  score:
+    description: "0 to 100, or empty when not graded."
+    value: ${{ steps.checkup.outputs.score }}
+  findings:
+    description: "How many findings."
+    value: ${{ steps.checkup.outputs.findings }}
+  report:
+    description: "The folder that holds the report and its share card, after a full checkup."
+    value: ${{ steps.checkup.outputs.report }}
+
+runs:
+  using: "composite"
+  steps:
+    - id: checkup
+      shell: bash
+      env:
+        CHECKUP_REPOSITORY: ${{ inputs.repository }}
+        CHECKUP_MODE: ${{ inputs.mode }}
+        CHECKUP_RUNS: ${{ inputs.runs }}
+        CHECKUP_STRICT: ${{ inputs.strict }}
+        GH_TOKEN: ${{ inputs.github-token }}
+      run: node "$GITHUB_ACTION_PATH/src/action/checkup.mjs"
+    - if: always() && steps.checkup.outputs.report != ''
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ci-checkup
+        path: ${{ steps.checkup.outputs.report }}
+        if-no-files-found: ignore

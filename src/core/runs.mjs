@@ -3,24 +3,13 @@
  * (every attempt). Read-only. One request per run for its jobs, plus one per hundred runs for the list.
  */
 
+import { mapLimit } from "./pool.mjs";
+
 export const DEFAULT_DAYS = 30;
 export const DEFAULT_MAX_RUNS = 300;
 
 /** Runs this many job requests at once. */
-const CONCURRENCY = 6;
-
-async function mapLimit(items, limit, fn) {
-  const out = new Array(items.length);
-  let next = 0;
-  async function worker() {
-    while (next < items.length) {
-      const i = next++;
-      out[i] = await fn(items[i], i);
-    }
-  }
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
-  return out;
-}
+const CONCURRENCY = 12;
 
 /** GitHub returns at most this many runs for one filtered listing. */
 export const GITHUB_LIST_CAP = 1000;
@@ -65,8 +54,8 @@ export async function readPullRequestRuns(client, fullName, options = {}) {
 }
 
 /** Like `readPullRequestRuns`, for any event (`event` left out: every run, as a bill counts them). */
-export async function readRuns(client, fullName, { days = DEFAULT_DAYS, maxRuns = DEFAULT_MAX_RUNS, now = new Date(), onProgress, event } = {}) {
-  const repo = await client.get(`/repos/${fullName}`);
+export async function readRuns(client, fullName, { days = DEFAULT_DAYS, maxRuns = DEFAULT_MAX_RUNS, now = new Date(), onProgress, event, repo: known } = {}) {
+  const repo = known ?? (await client.get(`/repos/${fullName}`));
   const since = new Date(now.getTime() - days * 86_400_000);
   const runs = await listRuns(client, fullName, { event, since, until: now, maxRuns });
   const capped = runs.length >= maxRuns;

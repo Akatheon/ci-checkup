@@ -2,7 +2,7 @@
 export const KIT = {
   name: "CI checkup by Akatheon Turbo",
   package: "ci-checkup",
-  version: "0.3.1",
+  version: "0.4.0",
   repository: "Akatheon/ci-checkup",
   site: "https://turbo.akatheon.com",
   start: "https://turbo.akatheon.com/start",
@@ -26,6 +26,55 @@ export const OFFER = {
   private: "Free plan: 250 verified pushes a month on private repositories, no card, with unlimited shadow mode and the 14-day shadow audit.",
   guarantees: "On Team, Scale and Enterprise: 3\u00d7 ROI in 30 days or pay $0, and the Zero-Escape SLA for runs in enforce mode.",
 };
+
+/** The check to keep running once a repository is clean: one line for its AGENTS.md or CLAUDE.md. */
+export const AGENT_RULE = "After changing a file in .github/workflows, run `npx -y ci-checkup@latest workflows` and fix what it reports. When CI feels slow or a test flakes, run `npx -y ci-checkup@latest`.";
+
+/**
+ * The weekly checkup as a workflow file for a repository to add: read-only, on GitHub's own token. It runs one exact
+ * version from npm, which cannot change once published. On a pull request that edits a workflow it checks the files on
+ * disk only, so it costs no API request there.
+ */
+export const weeklyWorkflow = () => `name: CI checkup
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+  pull_request:
+    paths: [".github/workflows/**"]
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+
+concurrency:
+  group: ci-checkup-\${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  checkup:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check the workflow files
+        if: github.event_name == 'pull_request'
+        run: npx -y ${KIT.package}@${KIT.version} workflows --strict | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: The full checkup
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: \${{ github.token }}
+        run: npx -y ${KIT.package}@${KIT.version} "$GITHUB_REPOSITORY" --out ci-checkup/report.html | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name != 'pull_request'
+        with:
+          name: ci-checkup
+          path: ci-checkup/
+`;
 
 /**
  * The next step after a report: different for public and private repositories, and never a forecast. `withLink` adds

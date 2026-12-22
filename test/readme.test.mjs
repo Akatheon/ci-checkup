@@ -15,7 +15,7 @@ test("every command the README shows is one the command line takes, with options
     const isRepo = word.includes("/") || word.startsWith("-") || word === "<command>";
     assert.ok(isRepo || COMMANDS.includes(word), `README runs an unknown command: ci-checkup ${word}`);
     for (const [option] of `${word} ${tail}`.matchAll(/--[a-z][a-z-]*/g)) {
-      if (option === "--marketplace") continue; // the plugin install line, not this command line
+      if (option === "--marketplace" || option === "--skill") continue; // the plugin and skill install lines, not this command line
       assert.ok(HELP.includes(option), `README uses ${option}, which --help does not list`);
     }
   }
@@ -28,6 +28,12 @@ test("one name everywhere: the package, its commands, the plugin and the marketp
   assert.equal(market.plugins[0].name, plugin.name);
   assert.equal(market.plugins[0].version, plugin.version);
   assert.equal(plugin.version, pkg.version);
+  const read = (f) => JSON.parse(readFileSync(new URL(`../${f}`, import.meta.url), "utf8"));
+  const server = read("server.json");
+  for (const x of [server, server.packages[0], read("plugin.json"), read("gemini-extension.json")]) assert.equal(x.version, pkg.version);
+  assert.equal(server.name, pkg.mcpName, "the MCP Registry checks the package names the server");
+  assert.ok(server.description.length <= 100);
+  assert.match(HELP, new RegExp(pkg.version.replaceAll(".", "\\.")));
   assert.equal(market.renames["turbo-ci"], "ci-checkup");
   assert.equal(plugin.mcpServers, undefined, "the plugin starts no server by default");
 });

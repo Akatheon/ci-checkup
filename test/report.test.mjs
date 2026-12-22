@@ -26,7 +26,7 @@ function summary(overrides = {}) {
 
 test("findings come from measured figures, each with a link, and only past their floors", () => {
   const keys = findings(summary()).map((f) => f.key);
-  assert.deepEqual(keys, ["tail", "tests", "failures", "machines", "macos", "reruns", "nontest"]);
+  assert.deepEqual(keys, ["failures", "tail", "tests", "machines", "nontest", "macos", "reruns"]);
   for (const f of findings(summary())) assert.ok(f.url && f.title && f.detail);
   const quiet = summary({ testShare: 0.05, wait: { ...summary().wait, failedPushes: 1, failedTestPushes: 1 }, reruns: { runs: 0, minutes: 0 }, machineWait: { median: 2, p90: 10, n: 9, byLane: [{ lane: "Linux", n: 9, median: 2, p90: 10 }] }, path: { ...summary().path, nontest: 0 }, minutes: { ...summary().minutes, byOs: { Linux: 1000 } } });
   assert.deepEqual(findings(quiet).map((f) => f.key), ["tail"]);
@@ -50,7 +50,8 @@ test("the button goes to the start page, tagged by visibility, with no repositor
 test("the report loads nothing from the network and shows at most ten pushes before 'show all'", () => {
   const pushes = Array.from({ length: 14 }, (_, i) => ({ sha: `abc${i}def`, pr: i, startedAt: "2026-12-02T00:00:00Z", wait: 60 * i, failed: false, ranTests: true, path: { tests: 30 }, chain: [{ name: "test", url: "https://x" }], url: "https://x" }));
   const html = renderHtml(summary({ pushes }));
-  assert.doesNotMatch(html, /<(script|link|img)\b/i);
+  assert.doesNotMatch(html, /<(link|img)\b|<script[^>]*\ssrc/i);
+  assert.doesNotMatch(html.match(/<script>[\s\S]*<\/script>/)[0], /fetch\(|XMLHttpRequest|sendBeacon|https?:/, "the one inline script talks to nobody");
   assert.doesNotMatch(html, /url\(\s*['"]?https?:/i);
   assert.match(html, /Show all 14 pushes/);
   assert.equal((html.match(/<tr><td class="nowrap">/g) ?? []).length, 24); // ten slowest, then all fourteen inside "show all"

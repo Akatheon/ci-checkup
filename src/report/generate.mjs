@@ -1,4 +1,5 @@
 import { createClient, parseRepo, resolveToken } from "../core/github.mjs";
+import { compareWithPublic } from "../core/benchmark.mjs";
 import { gradeCheckup } from "../core/grade.mjs";
 import { PLAY_16KB, androidSignals, localCheckout, remoteFiles, skipMarkers, trackedFiles } from "../core/local.mjs";
 import { summarize } from "../core/metrics.mjs";
@@ -7,32 +8,54 @@ import { DEFAULT_DAYS, DEFAULT_MAX_RUNS, readPullRequestRuns } from "../core/run
 import { groupChecks, readWorkflowChecks } from "../core/workflows.mjs";
 
 /**
+ * What one checkup reads with no GitHub login, so a first try on a public repository gives an answer: GitHub allows 60
+ * requests an hour then, and this stays under it.
+ */
+export const NO_LOGIN = { runs: 28, prs: 10, workflowFiles: 12 };
+
+/**
  * Reads a repository's recent pull-request runs and measures them. Shared by the command line, the MCP server and the
  * index, so each reads and measures the same way. `checks` also reads the workflow files at the default branch, the
  * changed files of the newest `prs` pull requests, and (inside a clone of the repository) its test files; a check that
- * cannot be read is marked not checked and never fails the checkup.
+ * cannot be read is marked not checked and never fails the checkup. The three are read at the same time.
+ * `onPhase(name, done, total)` is called as each of `runs`, `prs` and `files` arrives.
  */
 export async function measureRepository(
   repoInput,
-  { days = DEFAULT_DAYS, maxRuns = DEFAULT_MAX_RUNS, testSteps, client, onProgress, now, checks = false, prs = DEFAULT_MAX_PRS, cwd = process.cwd() } = {},
+  { days = DEFAULT_DAYS, maxRuns = DEFAULT_MAX_RUNS, testSteps, client, onProgress, onPhase, now = new Date(), checks = false, prs = DEFAULT_MAX_PRS, cwd = process.cwd() } = {},
 ) {
   const fullName = parseRepo(repoInput);
   if (!fullName) throw new Error(`Not a GitHub repository: ${repoInput}. Give owner/repo or its github.com address.`);
   const gh = client ?? createClient({ token: await resolveToken() });
-  const data = await readPullRequestRuns(gh, fullName, { days, maxRuns, onProgress, now });
+  const noLogin = gh.authenticated === false;
+  if (noLogin) {
+    maxRuns = Math.min(maxRuns, NO_LOGIN.runs);
+    prs = Math.min(prs, NO_LOGIN.prs);
+  }
+  const repo = await gh.get(`/repos/${fullName}`);
+  const full = repo.full_name;
+  const since = new Date(now.getTime() - days * 86_400_000).toISOString();
+  const phase = (name) => (done, total) => onPhase?.(name, done, total);
+
+  const [data, workflows, pulls] = await Promise.all([
+    readPullRequestRuns(gh, full, { days, maxRuns, now, repo, onProgress: (done, total) => (onProgress?.(done, total), onPhase?.("runs", done, total)) }),
+    checks ? readWorkflowChecks(gh, full, repo.default_branch ?? "main", { onProgress: phase("files"), ...(noLogin ? { maxFiles: NO_LOGIN.workflowFiles } : {}) }) : null,
+    checks ? readPullRequestFiles(gh, full, { since, max: prs, onProgress: phase("prs") }) : null,
+  ]);
+
   const summary = summarize({ repo: data.repo, runs: data.runs, since: data.since, until: data.until, testSteps, maxRuns });
+  summary.noLogin = noLogin;
   if (checks) {
-    const full = data.repo.full_name;
-    summary.workflows = await readWorkflowChecks(gh, full, data.repo.default_branch ?? "main");
-    summary.suite = await readSuite(gh, full, { since: data.requestedSince ?? data.since, prs, cwd, workflows: summary.workflows, pushes: summary.pushes });
+    summary.workflows = workflows;
+    summary.suite = await readSuite(gh, full, { read: pulls, cwd, workflows, pushes: summary.pushes });
   }
   summary.grade = gradeCheckup(summary);
+  summary.compare = compareWithPublic(summary);
   return { summary, requests: gh.stats() };
 }
 
 /** The tests themselves: what pull requests removed or left untested, what is switched off, and the Android pointer. */
-export async function readSuite(gh, fullName, { since, prs, cwd, workflows, pushes = [] }) {
-  const read = await readPullRequestFiles(gh, fullName, { since, max: prs });
+export async function readSuite(gh, fullName, { read, cwd, workflows, pushes = [] }) {
   const checks = groupChecks(workflows);
   const root = localCheckout(fullName, cwd);
   const tools = [...new Set(checks.selectors.map((h) => h.tool))];

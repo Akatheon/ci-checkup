@@ -1,0 +1,37 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.Akatheon/ci-checkup",
+  "title": "CI checkup",
+  "description": "Grade GitHub Actions CI A to F: slow pull requests, flaky jobs, hidden failures, with fixes.",
+  "websiteUrl": "https://turbo.akatheon.com",
+  "repository": {
+    "url": "https://github.com/Akatheon/ci-checkup",
+    "source": "github"
+  },
+  "version": "0.4.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "ci-checkup",
+      "version": "0.4.0",
+      "runtimeHint": "npx",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp"
+        }
+      ],
+      "environmentVariables": [
+        {
+          "name": "GH_TOKEN",
+          "description": "A GitHub token that can read Actions, contents and pull requests. Not needed with a gh login.",
+          "isRequired": false,
+          "isSecret": true
+        }
+      ]
+    }
+  ]
+}

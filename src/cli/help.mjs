@@ -1,7 +1,7 @@
 import { KIT } from "../config.mjs";
 
 /** Every command the command line takes. The README is checked against this list. */
-export const COMMANDS = ["checkup", "wait-report", "census", "census-diff", "verify-receipt", "bill", "index", "help"];
+export const COMMANDS = ["checkup", "wait-report", "workflows", "mcp", "census", "census-diff", "verify-receipt", "bill", "index", "help"];
 
 export const HELP = `${KIT.name} ${KIT.version}
 
@@ -12,7 +12,14 @@ Usage:
       and what happened to the tests in the newest 100 pull requests (--prs): changes no test workflow ran on, files a
       test selector does not follow, tests removed. Inside a clone it also counts tests switched off with a skip marker.
       An A to F grade and a share card (SVG, and PNG when Chrome is installed) next to the report. Read-only.
-      With no repository, it checks the one in the current folder (its git remote).
+      With no repository, it checks the one in the current folder (its git remote). Every finding comes with a fix;
+      --json adds a ready prompt for each, and one for all of them, for a coding agent.
+  ci-checkup workflows [--json] [--strict]
+      The workflow files in this folder as they are on disk, uncommitted changes included: hidden test failures, untrusted
+      code beside secrets, actions pinned to a tag, runs a new push does not stop. Offline, no login, under a second.
+      --strict exits 1 when a test failure is hidden or a pull_request_target workflow checks out pull request code.
+  ci-checkup mcp
+      The same checks as an MCP server over stdio, for a coding agent.
   ci-checkup census <junit.xml>... [--out census.json]
       The list of tests a run ran, skipped and failed, from JUnit XML reports.
   ci-checkup census-diff <base.json> <head.json> [--md]
@@ -29,5 +36,6 @@ Usage:
 
 Reports are written to a ci-checkup folder in your system's temporary folder and opened in your browser (--out chooses the file).
 GitHub access: GH_TOKEN, GITHUB_TOKEN, or your GitHub CLI login (gh auth login). The token is never printed or stored.
+With no login, a public repository still gets a quick look (GitHub allows 60 requests an hour then).
 Questions, or a check you would like added: the Akatheon Turbo Discord, ${KIT.discord}
 `;

@@ -1,0 +1,48 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "ci-checkup",
+  "version": "0.4.0",
+  "description": "Grades your GitHub Actions CI from A to F from its own runs: slow pull requests, flaky jobs, tests that pass when they fail. Every finding comes with a link and a fix.",
+  "author": {
+    "name": "Akatheon",
+    "email": "hello@akatheon.com",
+    "url": "https://turbo.akatheon.com"
+  },
+  "homepage": "https://turbo.akatheon.com",
+  "repository": "https://github.com/Akatheon/ci-checkup",
+  "license": "MIT",
+  "keywords": [
+    "ci",
+    "github-actions",
+    "slow-ci",
+    "flaky-tests",
+    "ci-audit",
+    "pull-request-wait",
+    "workflow-linter",
+    "tests",
+    "agent-skills"
+  ],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "CI checkup",
+        "shortDescription": "An A to F grade for your GitHub Actions, with a fix for every finding.",
+        "longDescription": "One command reads a repository's own recent GitHub Actions runs and workflow files, grades the pipeline from A to F, compares its pull-request wait with popular public projects, and gives every finding a link and a fix. Read-only.",
+        "developerName": "Akatheon",
+        "category": "Developer Tools",
+        "capabilities": [
+          "Read"
+        ],
+        "websiteURL": "https://turbo.akatheon.com",
+        "privacyPolicyURL": "https://akatheon.com/legal/privacy",
+        "termsOfServiceURL": "https://turbo.akatheon.com/terms",
+        "defaultPrompt": [
+          "Grade our CI and fix the first finding",
+          "Why are our pull requests slow?",
+          "Check the workflow file I just edited"
+        ],
+        "brandColor": "#13122A"
+      }
+    }
+  }
+}

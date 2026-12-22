@@ -17,6 +17,25 @@ const LETTERS = [
   [0, "F"],
 ];
 
+const letterFor = (score) => LETTERS.find(([floor]) => score >= floor)[1];
+
+/**
+ * The shortest way to the next letter up, by the rubric's own arithmetic: the fewest deductions that, cleared, reach it,
+ * the largest first. Not a forecast of anything but this score. Null at an A.
+ */
+export function nextGrade(score, deductions) {
+  const up = LETTERS.filter(([floor]) => floor > score).at(-1);
+  if (!up) return null;
+  const clear = [];
+  let reached = score;
+  for (const d of [...deductions].sort((a, b) => b.points - a.points)) {
+    if (reached >= up[0]) break;
+    clear.push(d);
+    reached += d.points;
+  }
+  return { letter: letterFor(reached), score: reached, clear };
+}
+
 export function gradeCheckup(summary) {
   const s = summary;
   if (!s || s.wait.n < MIN_PUSHES) {
@@ -65,12 +84,13 @@ export function gradeCheckup(summary) {
   }
 
   const score = Math.max(0, 100 - deductions.reduce((a, d) => a + d.points, 0));
-  const letter = LETTERS.find(([floor]) => score >= floor)[1];
+  const letter = letterFor(score);
   return {
     graded: true,
     letter,
     score,
     deductions,
+    next: nextGrade(score, deductions),
     workflowsChecked: Boolean(w?.checked),
     note: !w?.checked
       ? "The workflow files were not read, so their checks are not in this grade."

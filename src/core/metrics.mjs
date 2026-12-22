@@ -18,6 +18,9 @@ export const DEFINITIONS = {
     "Test share: the test steps on each push's slowest path, summed, as a share of all the pushes' wait summed. A step counts as a test when its name matches the test pattern; the report lists every step it counted.",
   runnerMinutes:
     "Runner minutes: each job's run time rounded up to a whole minute, as GitHub bills it, over every job and every attempt in the window.",
+  totalWait: "Total wait: the wait of every push counted in the headline, added up. It is time pull requests spent waiting, not time people spent idle.",
+  superseded:
+    "Runs a newer push replaced: a pull-request run still going when a newer commit of the same branch started the same workflow, and not cancelled. The minutes are its jobs' run time after that moment.",
   reruns: "Re-runs: runs with more than one attempt, and the runner minutes of attempts after the first.",
   flaky:
     "Same commit, different answer: a job that failed on one attempt of a run and passed on a later attempt of that run, so on the same commit and the same code. The delay is how long after the failed attempt the passing one finished.",
@@ -195,6 +198,8 @@ export function measurePush(push, isTest) {
   const failed = jobs.some(failing);
   const testRuns = new Set(runs.filter((r) => ranTestStep(r)).map((r) => r.id));
   const failedTests = jobs.some((j) => failing(j) && testRuns.has(j._run.id));
+  // How long the push waited to learn its tests failed: to the end of the first failing job in a run that ran tests.
+  const reds = jobs.filter((j) => failing(j) && testRuns.has(j._run.id)).map((j) => at(j.completed_at)).filter(Number.isFinite);
   const ranTests = jobs.some((j) => (j.steps ?? []).some((st) => isTest(st.name) && seconds(at(st.started_at), at(st.completed_at)) > 0));
   return {
     sha: push.sha,
@@ -204,6 +209,7 @@ export function measurePush(push, isTest) {
     wait,
     failed,
     failedTests,
+    red: reds.length ? seconds(start, Math.min(...reds)) : null,
     path,
     chain: chain.map((j) => ({ name: j.name, workflow: j._run.name, url: j.html_url })),
     lastJob: { name: last.name, url: last.html_url, workflow: last._run.name },
@@ -265,6 +271,42 @@ export function sameCommitFlakes(runs, isTest = testStepClassifier()) {
     minutes += sum(list.filter((j) => attemptOf(j) > 1).map(billedMinutes));
   }
   return { jobs, runs: flakyRuns, shas: [...shas], pullRequests: pullRequests.size, minutes, medianDelay: median(delays) };
+}
+
+/**
+ * Pull-request runs that kept going after a newer push replaced them: the same workflow on the same branch started
+ * again for a newer commit while this run was still working, and nothing cancelled it. Its answer was about code nobody
+ * would merge. `minutes` counts only its jobs' run time after the newer run was created.
+ */
+export function supersededRuns(runs) {
+  const groups = new Map();
+  for (const run of runs) {
+    if (!run.head_branch || !Number.isFinite(at(run.created_at))) continue;
+    const key = [run.workflow_id ?? run.name, run.head_repository?.id ?? run.head_repository?.full_name ?? "", run.head_branch].join("\n");
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(run);
+  }
+  const hits = [];
+  for (const list of groups.values()) {
+    list.sort((a, b) => at(a.created_at) - at(b.created_at));
+    list.forEach((run, i) => {
+      if (run.conclusion === "cancelled") return;
+      const next = list.slice(i + 1).find((r) => r.head_sha !== run.head_sha);
+      if (!next) return;
+      const from = at(next.created_at);
+      const over = sum((run.jobs ?? []).filter((j) => attemptOf(j) === 1).map((j) => seconds(Math.max(at(j.started_at), from), at(j.completed_at))));
+      if (over > 0) hits.push({ workflow: run.name, path: run.path ? String(run.path).split("@")[0] : null, sha: run.head_sha, newer: next.head_sha, pr: run.pull_requests?.[0]?.number ?? null, url: run.html_url, seconds: over });
+    });
+  }
+  hits.sort((a, b) => b.seconds - a.seconds);
+  const byWorkflow = new Map();
+  for (const h of hits) {
+    const w = byWorkflow.get(h.workflow) ?? { workflow: h.workflow, path: h.path, runs: 0, minutes: 0 };
+    w.runs += 1;
+    w.minutes += h.seconds / 60;
+    byWorkflow.set(h.workflow, w);
+  }
+  return { runs: hits.length, minutes: sum(hits.map((h) => h.seconds)) / 60, workflows: [...byWorkflow.values()].sort((a, b) => b.minutes - a.minutes), top: hits.slice(0, 10) };
 }
 
 /** Billed minutes of one job: its run time rounded up to a whole minute. */
@@ -382,6 +424,8 @@ export function summarize({ repo, runs, since, until, testSteps, maxRuns }) {
       others: { n: others.length, median: median(others.map((p) => p.wait)) },
       median: median(waits),
       p90: percentile(waits, 90),
+      total: totalWait,
+      medianRed: median(basis.filter((p) => p.failedTests && p.red !== null).map((p) => p.red)),
       medianPush: medianPush ? { sha: medianPush.sha, url: medianPush.url, wait: medianPush.wait } : null,
       p90Push: p90Push ? { sha: p90Push.sha, url: p90Push.url, wait: p90Push.wait } : null,
       failedPushes: basis.filter((p) => p.failed).length,
@@ -403,6 +447,7 @@ export function summarize({ repo, runs, since, until, testSteps, maxRuns }) {
       testStepShare: jobSeconds > 0 ? testStepSeconds / jobSeconds : null,
     },
     reruns: { runs: rerunRuns.length, minutes: rerunMinutes },
+    superseded: supersededRuns(runs),
     flaky: (() => {
       const f = sameCommitFlakes(runs, isTest);
       // In pushes, to compare with the pushes measured: how many of them had a flaky test job.
@@ -419,5 +464,9 @@ export function closingLine(summary) {
     return `No finished pull-request pushes in this window, so there is nothing to measure yet. A ${KIT.shadowDays}-day shadow run measures what your own pull requests need.`;
   }
   const pct = Math.round(summary.testShare * 100);
+  // Where the tests are not what holds pull requests, the line says so: the fixes come first there, not a test tool.
+  if (summary.testShare < 0.15) {
+    return `Test steps were ${pct}% of pull-request wait over ${summary.wait.n} pushes (measured): what holds these pull requests is everything around the tests, so start with the fixes.`;
+  }
   return `Test steps were ${pct}% of pull-request wait over ${summary.wait.n} pushes (measured). How much of that a pull request needs cannot be read from history; a ${KIT.shadowDays}-day shadow run measures it on your own pull requests.`;
 }

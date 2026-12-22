@@ -1,0 +1,85 @@
+{
+ "format": "ci-checkup-benchmark-1",
+ "measuredAt": "2026-12-22",
+ "tool": "ci-checkup 0.3.1",
+ "method": "The newest 150 pull-request runs of the last 30 days of each project, read once. Listed: projects with 8 or more measured pushes that ran tests. Waits in seconds, sorted, not tied to a name.",
+ "projects": [
+  "apache/airflow",
+  "astral-sh/ruff",
+  "crewAIInc/crewAI",
+  "django/django",
+  "encode/httpx",
+  "fastapi/fastapi",
+  "langchain-ai/langchain",
+  "microsoft/playwright",
+  "pandas-dev/pandas",
+  "pytest-dev/pytest",
+  "remix-run/react-router",
+  "scikit-learn/scikit-learn",
+  "sveltejs/svelte",
+  "toss/es-toolkit",
+  "trpc/trpc",
+  "vitejs/vite",
+  "vitest-dev/vitest",
+  "vuejs/core",
+  "withastro/astro"
+ ],
+ "medians": [
+  62,
+  87,
+  97,
+  121,
+  224,
+  284,
+  306,
+  311,
+  367,
+  384,
+  457,
+  635,
+  836,
+  933,
+  1225,
+  1571,
+  2049,
+  2509,
+  5475
+ ],
+ "quick": [
+  {
+   "name": "encode/httpx",
+   "median": 62,
+   "url": "https://github.com/encode/httpx/actions/runs/50536763557"
+  },
+  {
+   "name": "vuejs/core",
+   "median": 87,
+   "url": "https://github.com/vuejs/core/actions/runs/50685612568"
+  },
+  {
+   "name": "toss/es-toolkit",
+   "median": 97,
+   "url": "https://github.com/toss/es-toolkit/actions/runs/50626983224"
+  },
+  {
+   "name": "langchain-ai/langchain",
+   "median": 121,
+   "url": "https://github.com/langchain-ai/langchain/actions/runs/50896025844"
+  },
+  {
+   "name": "sveltejs/svelte",
+   "median": 224,
+   "url": "https://github.com/sveltejs/svelte/actions/runs/50657095740"
+  },
+  {
+   "name": "crewAIInc/crewAI",
+   "median": 311,
+   "url": "https://github.com/crewAIInc/crewAI/actions/runs/50979555218"
+  },
+  {
+   "name": "trpc/trpc",
+   "median": 367,
+   "url": "https://github.com/trpc/trpc/actions/runs/50984561121"
+  }
+ ]
+}

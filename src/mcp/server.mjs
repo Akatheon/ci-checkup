@@ -7,6 +7,8 @@ import { closingLine } from "../core/metrics.mjs";
 import { verifyReceipt } from "../receipts/verify.mjs";
 import { measureRepository } from "../report/generate.mjs";
 import { renderMarkdown } from "../report/markdown.mjs";
+import { checkWorkspace } from "../core/workspace.mjs";
+import { renderWorkspaceMarkdown } from "../report/workspace.mjs";
 
 /**
  * An MCP server over stdio (JSON-RPC, one message a line) for coding agents: why CI is slow and whether every test
@@ -15,11 +17,10 @@ import { renderMarkdown } from "../report/markdown.mjs";
 
 const repoArg = { type: "string", description: "The GitHub repository, owner/name or its github.com address." };
 
-export const TOOLS = [
-  {
-    name: "ci_wait_report",
+const CHECKUP = {
     description:
-      "A CI checkup of a GitHub repository, measured from its own recent GitHub Actions runs and files: an A to F grade, median and slowest-10% pull-request wait and where it went, jobs that failed then passed on the same commit, what the workflow files allow, tests removed by merged pull requests, pull requests a paths filter or a test selector left exposed, and macOS minutes. Read-only; about one GitHub request per run, plus one per pull request read.",
+      "Use when CI is slow, a test is flaky, or someone asks whether their GitHub Actions setup is healthy. Grades a repository's pipeline A to F from its own recent runs and files, and returns the findings worst first, each with its link and a fix: how long pull requests wait and where the wait goes, jobs that failed then passed on the same commit, test steps that report success when tests fail, runs a newer push did not stop, tests removed or switched off, and how the wait compares with popular public projects. Read-only; about one GitHub request per run, plus one per pull request read, and about a minute.",
+    annotations: { title: "CI checkup", readOnlyHint: true, openWorldHint: true },
     inputSchema: {
       type: "object",
       properties: {
@@ -31,9 +32,20 @@ export const TOOLS = [
       },
       required: ["repository"],
     },
+};
+
+export const TOOLS = [
+  { name: "ci_checkup", ...CHECKUP },
+  {
+    name: "check_workflow_files",
+    description:
+      "Use after creating or editing a file in .github/workflows, before committing it. Reads the workflow files in a folder as they are on disk and reports hidden test failures, pull_request_target workflows that check out pull request code, third-party actions pinned to a tag, and pull-request runs a newer push does not stop, each with its line and a fix. Offline, no login, under a second.",
+    annotations: { title: "Check workflow files", readOnlyHint: true, openWorldHint: false },
+    inputSchema: { type: "object", properties: { path: { type: "string", description: "The repository's folder (default: the server's working folder)." } } },
   },
   {
     name: "test_census_diff",
+    annotations: { title: "Did every test run?", readOnlyHint: true },
     description:
       "Did every test run? Compares two sets of JUnit XML reports by test name (base, then head) and lists tests that vanished, were newly skipped or are new.",
     inputSchema: {
@@ -47,6 +59,7 @@ export const TOOLS = [
   },
   {
     name: "verify_turbo_receipt",
+    annotations: { title: "Verify a Turbo receipt", readOnlyHint: true },
     description:
       "Checks an Akatheon Turbo receipt file offline: signed with the repository's own public key and unchanged since. Returns the verdict and the receipt's signed counts.",
     inputSchema: {
@@ -60,6 +73,7 @@ export const TOOLS = [
   },
   {
     name: "turbo_savings",
+    annotations: { title: "Measured share of wait in tests", readOnlyHint: true },
     description:
       `For 'how much time would Akatheon Turbo save us?'. It does not predict: history cannot show how many tests a pull request needs. It returns the measured share of pull-request wait spent in test steps (when given a repository) and how a ${KIT.shadowDays}-day shadow run measures the rest, with every test still running.`,
     inputSchema: { type: "object", properties: { repository: repoArg } },
@@ -70,7 +84,11 @@ const text = (t, isError = false) => ({ content: [{ type: "text", text: t }], ..
 
 export async function callTool(name, args = {}) {
   switch (name) {
-    case "ci_wait_report": {
+    case "check_workflow_files":
+      return text(renderWorkspaceMarkdown(checkWorkspace(args.path || process.cwd())));
+    // The checkup's name before 0.4.0, still answered so an agent set up then keeps working.
+    case "ci_wait_report":
+    case "ci_checkup": {
       const { summary } = await measureRepository(args.repository, { days: args.days, maxRuns: args.runs, testSteps: args.test_steps, checks: true, prs: args.prs ?? 100 });
       return text(renderMarkdown(summary));
     }
@@ -115,7 +133,7 @@ export async function handle(message) {
         protocolVersion: params?.protocolVersion ?? "2025-06-18",
         capabilities: { tools: {} },
         serverInfo: { name: "ci-checkup", version: KIT.version },
-        instructions: "Read-only CI measurements for GitHub repositories. Report what was measured; never present a saving as predicted.",
+        instructions: "Read-only CI measurements for GitHub repositories: ci_checkup grades a pipeline from its own runs, check_workflow_files checks workflow edits offline. Report what was measured; never present a saving as predicted.",
       });
     case "ping":
       return reply({});

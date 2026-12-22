@@ -2,6 +2,7 @@ import { KIT, OFFER, nextStep } from "../config.mjs";
 import { day, dollars, duration, integer, percent } from "../core/format.mjs";
 import { gradeCheckup } from "../core/grade.mjs";
 import { closingLine } from "../core/metrics.mjs";
+import { compareDetail, compareLine, measuredOn } from "./compare.mjs";
 import { findings } from "./findings.mjs";
 import { SEGMENTS } from "./html.mjs";
 
@@ -17,10 +18,20 @@ export function renderMarkdown(summary) {
   lines.push("");
   lines.push(`${s.wait.n} ${s.wait.basis}${s.wait.others.n ? ` (and ${s.wait.others.n} that ran none, median ${duration(s.wait.others.median)})` : ""}, from ${s.window.runsRead} pull-request runs, ${day(s.window.since)} to ${day(s.window.until)}. Read-only, measured.`);
   lines.push("");
+  if (grade.next) {
+    lines.push(`To reach ${grade.next.letter}: clear ${grade.next.clear.map((d) => `"${d.why}" (+${d.points})`).join(" and ")}.`);
+    lines.push("");
+  }
+  if (s.noLogin) {
+    lines.push(`No GitHub login was found, so this is a quick look at ${s.window.runsRead} runs. For the full checkup: \`gh auth login\` (or set GH_TOKEN), then run it again.`);
+    lines.push("");
+  }
   lines.push("| | |");
   lines.push("|---|---|");
   lines.push(`| Median pull-request wait | ${s.wait.medianPush ? `[${duration(s.wait.median)}](${s.wait.medianPush.url})` : "n/a"} |`);
   lines.push(`| Slowest 10% waited at least | ${s.wait.p90Push ? `[${duration(s.wait.p90)}](${s.wait.p90Push.url})` : "n/a"} |`);
+  if (s.wait.total) lines.push(`| Total wait, every push added up | ${duration(s.wait.total)} |`);
+  if (s.compare) lines.push(`| Against public projects | ${compareLine(s.compare)} (${measuredOn(s.compare)}). ${compareDetail(s.compare, s.wait.median)} |`);
   lines.push(`| Test steps, share of the wait | ${percent(s.testShare)} |`);
   lines.push(
     s.repo.private
@@ -38,8 +49,11 @@ export function renderMarkdown(summary) {
   }
   const found = findings(s);
   if (found.length) {
-    lines.push("What the checkup found:");
-    for (const f of found.slice(0, 6)) lines.push(`- **${f.title}.** ${f.detail}${/^https?:/.test(f.url) ? ` [${f.link}](${f.url})` : ""}`);
+    lines.push("What the checkup found, worst first:");
+    for (const f of found.slice(0, 8)) {
+      lines.push(`- **${f.title}.** ${f.detail}${/^https?:/.test(f.url) ? ` [${f.link}](${f.url})` : ""}`);
+      if (f.fix) lines.push(`  - Fix: ${f.fix.do}`);
+    }
     lines.push("");
   }
   if (s.workflows && !s.workflows.checked) {

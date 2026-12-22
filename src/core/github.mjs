@@ -45,25 +45,47 @@ export function createClient({ token = null, baseUrl = "https://api.github.com",
   let remaining = null;
   let resetAt = null;
 
+  const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  /** A dropped connection, before the answer or halfway through its body (`terminated`). */
+  const isDrop = (error) =>
+    !(error instanceof GitHubError) &&
+    (error.retry || error.name === "TypeError" || /fetch failed|terminated|aborted|ECONNRESET|ETIMEDOUT|EAI_AGAIN|UND_ERR|socket/i.test(`${error.message} ${error.cause?.code ?? ""}`));
+
   /**
-   * One fetch, tried again on a dropped connection or a server error (502, 503, 504) a few times, a little later each
-   * time: a long checkup makes hundreds of requests, and one network blip should not end it.
+   * Runs `work` again on a dropped connection or a server error, a few times, a little later each time: a checkup makes
+   * hundreds of requests, and one network blip should not end it. The whole exchange is repeated, body included, since
+   * a connection can drop while the answer is being read.
    */
-  async function send(url, init, tries = 4) {
+  async function steady(work, tries = 4) {
     for (let attempt = 1; ; attempt += 1) {
       try {
-        const res = await fetchImpl(url, init);
-        if (attempt < tries && [502, 503, 504].includes(res.status)) throw Object.assign(new Error(`GitHub answered ${res.status}`), { retry: true });
-        return res;
+        return await work(attempt < tries);
       } catch (error) {
-        const transient = error.retry || error.name === "TypeError" || /fetch failed|ECONNRESET|ETIMEDOUT|EAI_AGAIN|socket/i.test(`${error.message} ${error.cause?.code ?? ""}`);
-        if (!transient || attempt >= tries) throw error;
-        await new Promise((r) => setTimeout(r, retryDelay * attempt));
+        if (!isDrop(error) || attempt >= tries) throw error;
+        await pause(retryDelay * attempt);
       }
     }
   }
 
-  async function request(pathOrUrl, params) {
+  async function send(url, init, mayRetry) {
+    const res = await fetchImpl(url, init);
+    if (mayRetry && [502, 503, 504].includes(res.status)) throw Object.assign(new Error(`GitHub answered ${res.status}`), { retry: true });
+    // GitHub's short "slow down" limit: it says how many seconds to wait, and the hourly allowance is not used up.
+    const wait = Number(res.headers.get("retry-after"));
+    if (mayRetry && (res.status === 403 || res.status === 429) && wait > 0 && wait <= 90) {
+      await pause(wait * 1000);
+      throw Object.assign(new Error("GitHub asked for a pause"), { retry: true });
+    }
+    return res;
+  }
+
+  /** One GET, its body read by `read(res)`. */
+  async function request(pathOrUrl, params, read) {
+    return await steady(async (mayRetry) => await read(await open(pathOrUrl, params, mayRetry)));
+  }
+
+  async function open(pathOrUrl, params, mayRetry) {
     const url = new URL(/^https?:/.test(pathOrUrl) ? pathOrUrl : baseUrl + pathOrUrl);
     for (const [key, value] of Object.entries(params ?? {})) {
       if (value !== undefined && value !== null) url.searchParams.set(key, String(value));
@@ -71,7 +93,7 @@ export function createClient({ token = null, baseUrl = "https://api.github.com",
     const headers = { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", "user-agent": userAgent };
     if (token) headers.authorization = `Bearer ${token}`;
     const apiOrigin = new URL(baseUrl).origin;
-    let res = await send(url, { headers, redirect: "manual" });
+    let res = await send(url, { headers, redirect: "manual" }, mayRetry);
     requests += 1;
     remaining = toNumber(res.headers.get("x-ratelimit-remaining"));
     resetAt = toNumber(res.headers.get("x-ratelimit-reset"));
@@ -81,12 +103,14 @@ export function createClient({ token = null, baseUrl = "https://api.github.com",
     for (let hop = 0; hop < 5 && res.status >= 300 && res.status < 400 && res.headers.get("location"); hop += 1) {
       current = new URL(res.headers.get("location"), current);
       const sameApi = current.origin === apiOrigin;
-      res = await send(current, { headers: sameApi ? headers : { "user-agent": userAgent }, redirect: "manual" });
+      res = await send(current, { headers: sameApi ? headers : { "user-agent": userAgent }, redirect: "manual" }, mayRetry);
     }
     if (!res.ok) {
       let message = `GitHub answered ${res.status} for ${url.pathname}`;
       if ((res.status === 403 || res.status === 429) && remaining === 0) {
-        message = `GitHub's rate limit for this login is used up until ${new Date((resetAt ?? 0) * 1000).toISOString()}`;
+        message = token
+          ? `GitHub's rate limit for this login is used up until ${new Date((resetAt ?? 0) * 1000).toISOString()}`
+          : `GitHub's limit without a login (60 requests an hour) is used up until ${new Date((resetAt ?? 0) * 1000).toISOString()}. Sign in with \`gh auth login\`, or set GH_TOKEN, and run it again.`;
       } else if (res.status === 404) {
         message = `Not found, or not visible to this login: ${url.pathname}`;
       } else if (res.status === 401) {
@@ -98,8 +122,7 @@ export function createClient({ token = null, baseUrl = "https://api.github.com",
   }
 
   async function get(path, params) {
-    const res = await request(path, params);
-    return await res.json();
+    return await request(path, params, (res) => res.json());
   }
 
   /** Every item of a paginated list, page by page. `key` names the array in an object response (`workflow_runs`, `jobs`). */
@@ -107,10 +130,9 @@ export function createClient({ token = null, baseUrl = "https://api.github.com",
     let next = path;
     let query = params;
     while (next) {
-      const res = await request(next, query);
-      const body = await res.json();
+      const { body, link } = await request(next, query, async (res) => ({ body: await res.json(), link: res.headers.get("link") }));
       yield key ? (body[key] ?? []) : body;
-      next = nextLink(res.headers.get("link"));
+      next = nextLink(link);
       query = undefined; // the next link carries the query
     }
   }
@@ -128,8 +150,7 @@ export function createClient({ token = null, baseUrl = "https://api.github.com",
 
   /** The raw bytes at a path (an artifact's zip, for example). */
   async function bytes(path, params) {
-    const res = await request(path, params);
-    return Buffer.from(await res.arrayBuffer());
+    return await request(path, params, async (res) => Buffer.from(await res.arrayBuffer()));
   }
 
   return {

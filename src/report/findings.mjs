@@ -1,6 +1,7 @@
 import { duration, integer, percent } from "../core/format.mjs";
 import { PER_MINUTE, macMinutes } from "../core/pricing.mjs";
 import { DOCS, SELECTORS, groupChecks } from "../core/workflows.mjs";
+import { withFix } from "./fixes.mjs";
 
 const plural = (n, one, many) => (n === 1 ? one : many);
 /** A per-minute price as GitHub lists it: $0.062. */
@@ -9,11 +10,14 @@ const base = (path) => String(path).split("/").pop();
 /** "2022-09-05" as "September 2022". */
 const monthYear = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
 
+/** Sharpest first: a check that lies, then an answer that cannot be trusted, then time spent for nothing, then the wait. */
+export const ORDER = ["falsegreen", "prtarget", "untested", "selector", "flaky", "superseded", "failures", "removed", "tail", "tests", "machines", "nontest", "skips", "macos", "unpinned", "play16k", "reruns"];
+
 /**
  * The findings a checkup leads with, each from a figure already measured and linked to where it came from. Nothing
  * here is a forecast: a finding says what happened in the window read, and only when it clears a floor that makes it
  * worth a team's attention. `tone` says what kind of cost it is: `run` (time spent running), `held` (time spent
- * waiting or redone), `broken` (a push that failed).
+ * waiting or redone), `broken` (a push that failed). They come sharpest first, each with what to do about it (`fix`).
  */
 export function findings(summary) {
   const s = summary;
@@ -134,8 +138,7 @@ export function findings(summary) {
     });
   }
 
-  const ORDER = ["falsegreen", "prtarget", "untested", "selector", "tail", "flaky", "removed", "tests", "failures", "skips", "machines", "macos", "unpinned", "play16k", "reruns", "nontest"];
-  const ordered = () => out.sort((a, b) => ORDER.indexOf(a.key) - ORDER.indexOf(b.key));
+  const ordered = () => out.sort((a, b) => ORDER.indexOf(a.key) - ORDER.indexOf(b.key)).map((f) => withFix(f, s));
   // What the workflow files allow is read at one commit and stands without a single measured push.
   if (s.wait.n === 0) return ordered();
 
@@ -185,7 +188,7 @@ export function findings(summary) {
       tone: "broken",
       label: "Failures",
       title: `${failedTests} of ${s.wait.n} pushes failed in a test job (${percent(failedTests / s.wait.n)})`,
-      detail: `Each one meant a fix and another full wait. Counted on each push's first attempt.${other > 0 ? ` ${other} more failed another check.` : ""}`,
+      detail: `${s.wait.medianRed ? `Half of them learned it ${duration(s.wait.medianRed)} or more after the push. ` : ""}Each one meant a fix and another full wait. Counted on each push's first attempt.${other > 0 ? ` ${other} more failed another check.` : ""}`,
       url: "#pushes",
       link: "See the pushes",
     });
@@ -201,6 +204,22 @@ export function findings(summary) {
       detail: `Same code, different answer, in ${flaky.pullRequests} pull ${flaky.pullRequests === 1 ? "request" : "requests"}. The re-runs took ${integer(flaky.minutes)} runner minutes${flaky.medianDelay ? `, and green came a median ${duration(flaky.medianDelay)} after the red` : ""}. First seen: ${first.job}.`,
       url: first.failedUrl,
       link: "Open the failed attempt",
+    });
+  }
+  const sup = s.superseded;
+  if (sup && sup.runs >= 2 && sup.minutes >= 5) {
+    const top = sup.top[0];
+    out.push({
+      key: "superseded",
+      tone: "held",
+      label: "Replaced runs",
+      title: `${sup.runs} runs kept going after a newer push replaced them, for ${integer(sup.minutes)} runner minutes`,
+      detail: `Their answer was about a commit that was already out of date, and they held machines the new push needed. Most of it: ${sup.workflows
+        .slice(0, 2)
+        .map((w) => `${w.workflow} (${integer(w.minutes)} minutes)`)
+        .join(", ")}.`,
+      url: top.url,
+      link: "Open the longest one",
     });
   }
   if (s.reruns.runs >= 1 && !flaky.jobs.length) {

@@ -4,7 +4,7 @@ description: Use when someone wants to try Akatheon Turbo, run a shadow audit, o
 license: MIT
 compatibility: GitHub Actions on Linux x64 runners; pytest, Vitest or Jest.
 metadata:
-  version: "0.3.1"
+  version: "0.4.0"
   homepage: https://turbo.akatheon.com/start
 ---
 

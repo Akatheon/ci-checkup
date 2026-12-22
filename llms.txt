@@ -1,0 +1,13 @@
+# ci-checkup
+
+> A free, read-only command that grades a repository's GitHub Actions CI from A to F from its own recent runs, and gives each finding a link and a fix. Node.js 20+, no dependencies, MIT.
+
+Use it when CI is slow, a test is flaky, pull requests wait too long, or someone wants a CI audit. Not for debugging one red build, and not for CI other than GitHub Actions.
+
+- Full checkup (about a minute, needs a GitHub login): `npx -y ci-checkup@latest [owner/repo]`. Add `--json` for data with a fix prompt per finding.
+- After editing a workflow file (offline, under a second): `npx -y ci-checkup@latest workflows`
+- MCP server: `npx -y ci-checkup mcp`
+
+- [README](https://github.com/Akatheon/ci-checkup/blob/main/README.md): options, definitions, privacy
+- [Skill](https://github.com/Akatheon/ci-checkup/blob/main/skills/ci-checkup/SKILL.md): how an agent should run it and report it
+- [Definitions](https://github.com/Akatheon/ci-checkup/blob/main/src/core/metrics.mjs): how every number is computed

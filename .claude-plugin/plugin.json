@@ -1,7 +1,7 @@
 {
   "name": "ci-checkup",
-  "version": "0.3.1",
-  "description": "A free CI checkup for GitHub Actions. Run /ci-checkup:run: where your pull requests' wait went, measured from your own runs, every number linked to its run. Then check by name that every test still runs, and verify Akatheon Turbo receipts offline.",
+  "version": "0.4.0",
+  "description": "Grades your GitHub Actions CI from A to F from its own runs: slow pull requests, flaky jobs, test steps that pass when tests fail. Every finding comes with a link and a fix, and workflow edits get an offline check in under a second. Run /ci-checkup:run.",
   "author": {
     "name": "Akatheon",
     "url": "https://turbo.akatheon.com"
@@ -11,11 +11,13 @@
   "license": "MIT",
   "keywords": [
     "ci",
-    "ci-checkup",
     "github-actions",
+    "slow-ci",
+    "flaky-tests",
+    "ci-audit",
     "pull-request-wait",
+    "workflow-linter",
     "tests",
-    "receipts",
     "agent-skills"
   ],
   "icon": ".claude-plugin/icon.png",

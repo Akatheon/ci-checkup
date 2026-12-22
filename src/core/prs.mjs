@@ -5,24 +5,12 @@
  * test workflow's paths filter left untested, and the pull requests that changed files a test selector's own docs say
  * it does not follow.
  */
+import { mapLimit } from "./pool.mjs";
 import { SELECTORS } from "./workflows.mjs";
 
 /** The pull requests read for their files, at most. */
 export const DEFAULT_MAX_PRS = 100;
-const CONCURRENCY = 6;
-
-async function mapLimit(items, limit, fn) {
-  const out = new Array(items.length);
-  let next = 0;
-  async function worker() {
-    while (next < items.length) {
-      const i = next++;
-      out[i] = await fn(items[i], i);
-    }
-  }
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
-  return out;
-}
+const CONCURRENCY = 8;
 
 /**
  * The newest pull requests updated since `since` (open, merged or closed), at most `max`, each with its changed files.

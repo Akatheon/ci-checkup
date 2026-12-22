@@ -3,8 +3,8 @@ import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { defaultReportPath, openInBrowser, shouldOpen, writeFile } from "../src/cli/output.mjs";
 import { COMMANDS, HELP } from "../src/cli/help.mjs";
+import { createProgress } from "../src/cli/progress.mjs";
 import { repoFromGit } from "../src/cli/repo.mjs";
-
 
 const argv = process.argv.slice(2);
 // The checkup is the default: no command, a repository, or an option all run it.
@@ -17,11 +17,6 @@ const rest = isCommand ? argv.slice(1) : argv;
 
 function opts(spec) {
   return parseArgs({ args: rest, allowPositionals: true, options: spec });
-}
-
-function progress(label) {
-  if (!process.stderr.isTTY) return undefined;
-  return (done, total) => process.stderr.write(`\r${label}: ${done}/${total} runs read`);
 }
 
 const write = writeFile;
@@ -43,23 +38,26 @@ async function main() {
       const target = positionals[0] ?? (await repoFromGit());
       if (!target) {
         throw new Error(
-          "No GitHub repository here. Run it inside a repository's folder, or name one:\n  npx ci-checkup fastapi/fastapi",
+          "No GitHub repository here. Run it inside a repository's folder, or name any public one:\n  npx ci-checkup fastapi/fastapi",
         );
       }
       const { measureRepository } = await import("../src/report/generate.mjs");
       const { renderHtml } = await import("../src/report/html.mjs");
       const { renderMarkdown } = await import("../src/report/markdown.mjs");
+      const progress = createProgress();
+      progress.start(target);
       const { summary, requests } = await measureRepository(target, {
         days: Number(values.days),
         maxRuns: Number(values.runs),
         testSteps: values["test-steps"],
-        onProgress: progress("Reading"),
+        onPhase: progress.update,
         checks: true,
         prs: Number(values.prs),
       });
-      if (process.stderr.isTTY) process.stderr.write("\n");
+      progress.end();
       if (values.json) {
-        process.stdout.write(JSON.stringify(summary, null, 2) + "\n");
+        const { checkupJson } = await import("../src/report/json.mjs");
+        process.stdout.write(JSON.stringify(checkupJson(summary), null, 2) + "\n");
         return;
       }
       const { cardPng, renderCard } = await import("../src/report/card.mjs");
@@ -68,10 +66,30 @@ async function main() {
       const cardSvg = write(`${base}.card.svg`, renderCard(summary, { embedFonts: true }));
       const cardFile = cardPng(cardSvg, `${base}.card.png`) ? `${base}.card.png` : cardSvg;
       const path = write(reportPath, renderHtml(summary, { cardFile }));
-      process.stdout.write(renderMarkdown(summary) + "\n\n");
+      // A person at a terminal gets the terminal's view; an agent, a pipe or --md gets the Markdown.
+      const person = process.stdout.isTTY && !values.md && !process.env.CLAUDECODE;
+      if (person) {
+        const { renderTerminal } = await import("../src/cli/terminal.mjs");
+        process.stdout.write(renderTerminal(summary, { color: !process.env.NO_COLOR, width: process.stdout.columns ?? 88 }) + "\n");
+      } else process.stdout.write(renderMarkdown(summary) + "\n\n");
       process.stdout.write(`Report: ${path} (${requests.requests} GitHub requests; ${requests.remaining ?? "?"} left this hour)\n`);
       process.stdout.write(`Share card: ${cardFile}\n`);
       if (shouldOpen({ noOpen: values["no-open"] })) openInBrowser(path);
+      return;
+    }
+    case "workflows": {
+      const { values } = opts({ json: { type: "boolean", default: false }, strict: { type: "boolean", default: false } });
+      const { checkWorkspace } = await import("../src/core/workspace.mjs");
+      const { renderWorkspaceMarkdown, workspaceFindings } = await import("../src/report/workspace.mjs");
+      const state = checkWorkspace();
+      const found = workspaceFindings(state);
+      process.stdout.write(values.json ? JSON.stringify({ repository: state.fullName, checked: state.workflows.checked, reason: state.workflows.reason ?? null, files: state.workflows.files ?? 0, findings: found }, null, 2) + "\n" : renderWorkspaceMarkdown(state) + "\n");
+      if (values.strict && found.some((f) => f.severity === "error")) process.exitCode = 1;
+      return;
+    }
+    case "mcp": {
+      const { serve } = await import("../src/mcp/server.mjs");
+      serve();
       return;
     }
     case "census": {

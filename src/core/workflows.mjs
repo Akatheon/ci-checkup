@@ -5,6 +5,8 @@
  * data: nothing in them is followed or run.
  */
 
+import { mapLimit } from "./pool.mjs";
+
 /** Commands that run a test suite, wherever they sit in a `run:` line. */
 export const TEST_COMMAND =
   /(^|[\s;&|(])(pytest|py\.test|jest|vitest|mocha|ava|karma|rspec|phpunit|ctest|nextest|tox|nox|playwright test|cypress run|python -m (pytest|unittest)|(npm|pnpm|yarn|bun)( run)? test\b|go test|cargo test|dotnet test|mix test|rake test|bundle exec rspec|(\.\/)?gradlew? [^|;&]*\btest\b|mvn [^|;&]*\b(test|verify)\b)/i;
@@ -300,6 +302,8 @@ export function checkWorkflow(path, text, { owner } = {}) {
     const filters = onPr && !onQueue ? pathFilters(text) : null;
     const onAt = lines.findIndex((l) => /^(on|"on"|'on'|true)\s*:/.test(l));
     hit("pr-tests", filters?.line ?? Math.max(0, onAt), { filtered: Boolean(filters), paths: filters?.paths ?? null, pathsIgnore: filters?.pathsIgnore ?? null });
+    // Nothing in the file cancels an older run, so a newer push leaves it working to the end.
+    if (onPr && !cancelsOlderRuns(text)) hit("no-cancel", Math.max(0, onAt));
   }
 
   // Pins: every `uses:` in the file, steps and reusable workflows alike.
@@ -316,6 +320,9 @@ export function checkWorkflow(path, text, { owner } = {}) {
   return hits;
 }
 
+/** Whether a workflow sets `cancel-in-progress` anywhere to something other than `false`. */
+export const cancelsOlderRuns = (text) => String(text).split(/\r?\n/).some((l) => /^\s*cancel-in-progress\s*:/.test(l) && valueOf(l) !== "false") || /concurrency\s*:\s*\{[^}]*cancel-in-progress\s*:\s*(?!false)/.test(text);
+
 /** GitHub's workflow dependency lockfile: with it, each action's commit is recorded and tags are no longer trusted. */
 export const LOCKFILE = "actions.lock";
 
@@ -326,7 +333,7 @@ const encodePath = (p) => p.split("/").map(encodeURIComponent).join("/");
  * Reads and checks every workflow file at the default branch. Never throws: a token that cannot read contents, or a
  * repository with no workflow folder, gives `{ checked: false, reason }`.
  */
-export async function readWorkflowChecks(client, fullName, branch, { maxFiles = 60 } = {}) {
+export async function readWorkflowChecks(client, fullName, branch, { maxFiles = 60, onProgress } = {}) {
   try {
     const head = await client.get(`/repos/${fullName}/branches/${encodeURIComponent(branch)}`);
     const sha = head?.commit?.sha ?? branch;
@@ -336,13 +343,13 @@ export async function readWorkflowChecks(client, fullName, branch, { maxFiles = 
     const files = all.slice(0, maxFiles);
     const lockfile = list.some((f) => f.type === "file" && f.name === LOCKFILE);
     const owner = fullName.split("/")[0];
-    const hits = [];
-    for (const file of files) {
+    let done = 0;
+    const read = await mapLimit(files, 6, async (file) => {
       const body = await client.get(`/repos/${fullName}/contents/${encodePath(file.path)}`, { ref: sha });
-      for (const h of checkWorkflow(file.path, decode(body.content), { owner })) {
-        hits.push({ ...h, url: `https://github.com/${fullName}/blob/${sha}/${encodePath(h.path)}#L${h.line}` });
-      }
-    }
+      onProgress?.(++done, files.length);
+      return checkWorkflow(file.path, decode(body.content), { owner }).map((h) => ({ ...h, url: `https://github.com/${fullName}/blob/${sha}/${encodePath(h.path)}#L${h.line}` }));
+    });
+    const hits = read.flat();
     return { checked: true, sha, files: files.length, total: all.length, lockfile, hits };
   } catch (error) {
     return { checked: false, reason: error.status === 404 ? "no workflow folder" : "workflow files not readable with this login" };
@@ -351,12 +358,13 @@ export async function readWorkflowChecks(client, fullName, branch, { maxFiles = 
 
 /** The checks grouped as the report shows them. */
 export function groupChecks(w) {
-  if (!w?.checked) return { falseGreen: [], unpinned: [], prTarget: [], selectors: [], testers: [] };
+  if (!w?.checked) return { falseGreen: [], unpinned: [], prTarget: [], selectors: [], testers: [], noCancel: [] };
   return {
     falseGreen: w.hits.filter((h) => h.kind === "continue-step" || h.kind === "continue-job" || h.kind === "swallowed"),
     unpinned: w.lockfile ? [] : w.hits.filter((h) => h.kind === "unpinned"),
     prTarget: w.hits.filter((h) => h.kind === "pr-target-checkout"),
     selectors: w.hits.filter((h) => h.kind === "selector"),
     testers: w.hits.filter((h) => h.kind === "pr-tests"),
+    noCancel: w.hits.filter((h) => h.kind === "no-cancel"),
   };
 }

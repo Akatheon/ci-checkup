@@ -154,7 +154,7 @@ const base = (over = {}) => ({
 });
 
 test("the grade: 100 less each measured deduction, every one with its figure; not graded under 5 pushes", () => {
-  assert.deepEqual(gradeCheckup(base()), { graded: true, letter: "A", score: 100, deductions: [], workflowsChecked: false, note: "The workflow files were not read, so their checks are not in this grade." });
+  assert.deepEqual(gradeCheckup(base()), { graded: true, letter: "A", score: 100, deductions: [], next: null, workflowsChecked: false, note: "The workflow files were not read, so their checks are not in this grade." });
   const slow = gradeCheckup(base({ wait: { ...base().wait, median: 12 * 60, p90: 40 * 60, failedTestPushes: 8 }, flaky: { jobs: [{}, {}, {}], runs: 3, pushes: 3 } }));
   assert.match(slow.deductions[2].why, /in 3 of 20 pushes measured/);
   assert.deepEqual(slow.deductions.map((d) => [d.area, d.points]), [["Wait", 10], ["Wait", 10], ["Flaky", 15], ["Failures", 10]]);
@@ -275,8 +275,9 @@ test("the report draws the grade, the flaky rows and every workflow hit, each li
   assert.match(html, /chip bad">Checks out pull request code/);
   assert.match(html, /chip held">Pinned to a tag/);
   assert.match(html, /<a href="https:\/\/discord\.gg\/[A-Za-z0-9-]+">Ask in Discord<\/a>/);
-  assert.ok(html.indexOf('id="share"') < html.indexOf('id="found"'), "the share card sits at the top, before the findings");
-  assert.match(html, /href="https:\/\/x\.com\/intent\/post\?text=o%2Fr(&#39;|')s%20CI%20gets%20a%20[A-F]%20/);
+  assert.ok(html.indexOf('id="found"') < html.indexOf('id="turbo"'), "what to fix comes before the offer");
+  assert.ok(html.indexOf('id="share"') < html.indexOf('id="evidence"'), "the share card comes before the evidence");
+  assert.match(html, /href="https:\/\/x\.com\/intent\/post\?text=o%2Fr(&#39;|')s%20CI%20gets%20an?%20[A-F]%20/);
   assert.doesNotMatch(html, /a comment with https:\/\/example.com/, "a trailing comment is not printed");
   for (const quote of [DOCS.continueStep.quote, DOCS.prTarget.quote, DOCS.pinning.quote]) assert.ok(html.includes(quote.replace(/"/g, "&quot;")) || html.includes(quote), quote);
   assert.match(html, /\/tmp\/x\.card\.png/);

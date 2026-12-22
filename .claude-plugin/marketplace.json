@@ -1,6 +1,6 @@
 {
   "name": "akatheon",
-  "description": "Akatheon's free CI tools for GitHub Actions: a CI checkup of where pull-request wait goes, a check that every test still ran, and offline checks of Akatheon Turbo receipts.",
+  "description": "Akatheon's free CI tools for GitHub Actions: an A to F checkup of your pipeline with a fix for every finding, a check that every test still ran, and offline checks of Akatheon Turbo receipts.",
   "owner": {
     "name": "Akatheon",
     "url": "https://turbo.akatheon.com"
@@ -9,8 +9,8 @@
     {
       "name": "ci-checkup",
       "source": "./",
-      "description": "Run /ci-checkup:run: where your pull requests' wait went, measured from your own GitHub Actions runs.",
-      "version": "0.3.1",
+      "description": "Grades your GitHub Actions CI from A to F from its own runs: slow pull requests, flaky jobs, tests that pass when they fail. Every finding comes with a link and a fix.",
+      "version": "0.4.0",
       "license": "MIT",
       "homepage": "https://turbo.akatheon.com"
     }

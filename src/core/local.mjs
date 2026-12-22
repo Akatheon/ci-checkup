@@ -29,8 +29,9 @@ export function localCheckout(fullName, cwd = process.cwd()) {
 export const SKIP_MARKERS = [
   { kind: "@pytest.mark.skip", ext: /\.py$/, re: /@pytest\.mark\.skip\s*(\(|$)/ },
   { kind: "@unittest.skip", ext: /\.py$/, re: /@unittest\.skip\s*\(/ },
-  { kind: ".skip(", ext: /\.[cm]?[jt]sx?$/, re: /(^|[^\w.])(it|test|describe|suite|context)\.skip\s*\(/ },
-  { kind: "xit / xdescribe", ext: /\.([cm]?[jt]sx?|rb)$/, re: /(^|[^\w.])x(it|describe|test|context|specify)\s*[(\s'"]/ },
+  // At the start of a line, where a test is declared: the same words inside a string or a comment are not a switched-off test.
+  { kind: ".skip(", ext: /\.[cm]?[jt]sx?$/, re: /^\s*(it|test|describe|suite|context)\.skip\s*\(/ },
+  { kind: "xit / xdescribe", ext: /\.([cm]?[jt]sx?|rb)$/, re: /^\s*x(it|describe|test|context|specify)\s*[(\s'"]/ },
   { kind: "@Disabled / @Ignore", ext: /\.(java|kt|kts|scala)$/, re: /@(Disabled|Ignore)\b/ },
   { kind: "#[ignore]", ext: /\.rs$/, re: /#\[ignore\b/ },
   { kind: "Skip =", ext: /\.cs$/, re: /\[(Fact|Theory|Test)\s*\([^)]*Skip\s*=/ },
