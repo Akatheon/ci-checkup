@@ -285,7 +285,10 @@ pre{margin:10px 0 0;padding:16px 18px;max-height:320px;overflow:auto;border:1px 
 .all details.prompt{margin-top:8px}
 .acts{display:flex;flex-wrap:wrap;gap:12px;margin:28px 0 0}
 .seal-text{display:grid;gap:7px;justify-items:center;text-align:center}
-.pair>.panel{margin:0}
+.pair>.panel,.pair>.panel+.panel{margin:0}
+.deds td:first-child{white-space:nowrap}
+.good .lit-ember,.good .stat b.held,.good .rug .you{color:var(--verified)}
+.good .rug .track i.me{background:var(--verified)}
 .seal-next{font:400 13px/1.3 var(--sans);color:var(--mute)}
 .sub b{color:var(--ink);font-weight:600}
 .standing .rug{position:relative;margin-top:26px;padding-top:58px}
@@ -479,7 +482,7 @@ export function renderHtml(summary, { generatedAt = new Date().toISOString(), ca
 
   const n = everything.length;
   const findingsHtml = found.length
-    ? `<section class="block" id="found" aria-labelledby="found-h"><h2 id="found-h">${n === 1 ? "One thing" : `${n} things`} to fix, worst first</h2>${
+    ? `<section class="block" id="found" aria-labelledby="found-h"><h2 id="found-h">${n === 1 ? "One finding, and its fix" : `${n} findings, worst first`}</h2>${
         fixAll ? `<div class="all"><p>One prompt covers ${Math.min(6, n) === 1 ? "it" : n > 6 ? "the first 6" : "all of them"}. Paste it into Claude Code, Codex or Gemini CLI inside this repository. It shows every change and asks before it commits.</p><div class="row">${fixAll.button("btn btn-primary", n === 1 ? "Copy the fix prompt" : "Copy the prompt that fixes them")}</div>${fixAll.body}</div>` : ""
       }<ol class="finds">${found.map(findingItem).join("")}</ol>${n > found.length ? `<p class="fine">Also found: ${everything.slice(found.length).map((f) => e(f.title.charAt(0).toLowerCase() + f.title.slice(1))).join("; ")}.</p>` : ""}</section>`
     : `<section class="block" id="found" aria-labelledby="found-h"><h2 id="found-h">Nothing here needs fixing</h2><p class="lede">No finding cleared its floor in this window. Keep it that way with the check below.</p></section>`;
@@ -585,7 +588,7 @@ export function renderHtml(summary, { generatedAt = new Date().toISOString(), ca
 
   const toc = [
     s.compare ? ["standing", "Against public projects"] : null,
-    ["found", "What to fix"],
+    ["found", "What was found"],
     hasPath ? ["wait", "Where the wait went"] : null,
     ["turbo", "Akatheon Turbo"],
     grade.graded ? ["grade", next ? `The way to ${an(next.letter)}` : "The grade"] : null,
@@ -621,7 +624,7 @@ ${brandBar({ site: e(KIT.site), tag: "CI checkup", right: "Read-only, measured f
    <p class="run">Run your own<code>npx ci-checkup</code></p>
   </aside>
 
-  <article>
+  <article${grade.graded && grade.letter === "A" ? ' class="good"' : ""}>
    <header class="head">
     <p class="kicker"><span class="bolt"></span>CI checkup by Akatheon Turbo</p>
     ${
@@ -630,7 +633,7 @@ ${brandBar({ site: e(KIT.site), tag: "CI checkup", right: "Read-only, measured f
         : `<h1${long}>No pull request on ${link(s.repo.url, e(s.repo.name), "repo")} finished in the window <span class="lit-ember">read</span>.</h1>`
     }
     ${s.wait.n === 0 ? `<p class="sub">${s.window.runsRead} pull-request ${s.window.runsRead === 1 ? "run was" : "runs were"} read and none finished, so there is no wait to measure yet.${w?.checked ? " What the workflow files allow is below." : ""}</p>` : ""}
-    ${s.wait.n > 0 ? `<p class="sub">Added up, ${s.wait.n} ${s.wait.n === 1 ? "push" : "pushes"} waited <b>${nb(duration(total))}</b>${everything[0] ? `. The first thing to fix: ${e(everything[0].title.charAt(0).toLowerCase() + everything[0].title.slice(1))}` : ""}.${enough ? "" : " Fewer than 5 pushes: read the figures as examples, not a median you can rely on."}</p>` : ""}
+    ${s.wait.n > 0 ? `<p class="sub">Added up, ${s.wait.n} ${s.wait.n === 1 ? "push" : "pushes"} waited <b>${nb(duration(total))}</b>${everything[0] ? `. First on the list: ${e(everything[0].title.charAt(0).toLowerCase() + everything[0].title.slice(1))}` : ""}.${enough ? "" : " Fewer than 5 pushes: read the figures as examples, not a median you can rely on."}</p>` : ""}
     ${gradeSeal(grade)}
     <p class="acts">${fixAll ? fixAll.button("btn btn-primary", n === 1 ? "Copy the fix prompt" : `Copy the prompt that fixes ${n > 6 ? "the worst 6" : n === 2 ? "both" : `all ${n}`}`) : ""}<a class="btn btn-glass" href="#found">See what was found</a></p>
     <p class="byline"><span>${e(s.repo.name)}</span><span class="dot" aria-hidden="true">&middot;</span><span>${windowLabel(s.window.since, s.window.until)}</span><span class="dot" aria-hidden="true">&middot;</span><span>${s.window.runsRead} pull-request ${s.window.runsRead === 1 ? "run" : "runs"} read${s.window.maxRuns && s.window.runsRead >= s.window.maxRuns ? ", the newest" : ""}</span><span class="dot" aria-hidden="true">&middot;</span><span>${priv ? "Private" : "Public"} repository</span></p>
