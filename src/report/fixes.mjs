@@ -22,8 +22,8 @@ const list = (items, max = 12) => items.slice(0, max).join(", ") + (items.length
 
 const FIXES = {
   falsegreen: (s, c) => ({
-    do: "Remove the line that hides the failure, so a red test turns the check red.",
-    prompt: `Test failures are hidden at ${list(c.falseGreen.map(at))}. At each place remove \`continue-on-error: true\`, or the \`|| true\` after the test command, so a failing test fails the job. If a suite is meant to be advisory, move it to its own job with "advisory" in the job's name. Then run the tests once: a failure that was hidden may show up, so tell me what it is before you change any test.`,
+    do: "Let a red test turn the check red, or say in the job's name that it is advisory.",
+    prompt: `Test failures are hidden at ${list(c.falseGreen.map(at))}. At each place remove \`continue-on-error: true\`, or the \`|| true\` after the test command, so a failing test fails the job. If a later step reads the test's results to report on them, keep that step and fail the job after it. If a suite is not meant to block, leave it as it is, in a job of its own with "advisory" in the job's name, so nobody takes its green for a pass. Then run the tests once: a failure that was hidden may show up, so tell me what it is before you change any test.`,
   }),
   prtarget: (s, c) => ({
     do: "Test pull request code with the pull_request trigger, which gets no secrets.",

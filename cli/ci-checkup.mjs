@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { defaultReportPath, openInBrowser, shouldOpen, writeFile } from "../src/cli/output.mjs";
 import { COMMANDS, HELP } from "../src/cli/help.mjs";
@@ -10,7 +10,8 @@ const argv = process.argv.slice(2);
 // The checkup is the default: no command, a repository, or an option all run it.
 const first = argv[0];
 const isCommand = first !== undefined && COMMANDS.includes(first);
-const isHelp = first === "--help" || first === "-h";
+// `--help` works after any command, so nobody has to know which ones take it.
+const isHelp = argv.slice(0, argv.includes("--") ? argv.indexOf("--") : undefined).some((a) => a === "--help" || a === "-h");
 const isVersion = first === "--version" || first === "-v";
 const command = isVersion ? "version" : isHelp ? "help" : isCommand ? first : "checkup";
 const rest = isCommand ? argv.slice(1) : argv;
@@ -58,7 +59,8 @@ async function main() {
       if (values.json) {
         const { checkupJson } = await import("../src/report/json.mjs");
         process.stdout.write(JSON.stringify(checkupJson(summary), null, 2) + "\n");
-        return;
+        // With --out the report is written too. Its path goes to stderr, so stdout stays JSON alone.
+        if (!values.out) return;
       }
       const { cardPng, renderCard } = await import("../src/report/card.mjs");
       const reportPath = values.out ?? defaultReportPath("checkup", summary.repo.name);
@@ -66,6 +68,10 @@ async function main() {
       const cardSvg = write(`${base}.card.svg`, renderCard(summary, { embedFonts: true }));
       const cardFile = cardPng(cardSvg, `${base}.card.png`) ? `${base}.card.png` : cardSvg;
       const path = write(reportPath, renderHtml(summary, { cardFile }));
+      if (values.json) {
+        process.stderr.write(`Report: ${path}\nShare card: ${cardFile}\n`);
+        return;
+      }
       // A person at a terminal gets the terminal's view; an agent, a pipe or --md gets the Markdown.
       const person = process.stdout.isTTY && !values.md && !process.env.CLAUDECODE;
       if (person) {
@@ -78,10 +84,12 @@ async function main() {
       return;
     }
     case "workflows": {
-      const { values } = opts({ json: { type: "boolean", default: false }, strict: { type: "boolean", default: false } });
+      const { values, positionals } = opts({ json: { type: "boolean", default: false }, strict: { type: "boolean", default: false } });
       const { checkWorkspace } = await import("../src/core/workspace.mjs");
       const { renderWorkspaceMarkdown, workspaceFindings } = await import("../src/report/workspace.mjs");
-      const state = checkWorkspace();
+      const folder = positionals[0] ?? process.cwd();
+      if (!existsSync(folder) || !statSync(folder).isDirectory()) throw new Error(`No such folder: ${folder}\nGive the path of a repository on this machine. For one on GitHub: npx ci-checkup owner/repo`);
+      const state = await checkWorkspace(folder);
       const found = workspaceFindings(state);
       process.stdout.write(values.json ? JSON.stringify({ repository: state.fullName, checked: state.workflows.checked, reason: state.workflows.reason ?? null, files: state.workflows.files ?? 0, findings: found }, null, 2) + "\n" : renderWorkspaceMarkdown(state) + "\n");
       if (values.strict && found.some((f) => f.severity === "error")) process.exitCode = 1;

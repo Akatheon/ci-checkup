@@ -528,7 +528,7 @@ export function renderHtml(summary, { generatedAt = new Date().toISOString(), ca
             : `<p class="note" style="margin:0">None found in the ${w.files} ${w.files === 1 ? "file" : "files"} read: no test command on a pull-request workflow that reports success when it fails, no <code>pull_request_target</code> workflow checking out pull-request code, and no third-party action pinned to a tag${w.lockfile ? " (pins are recorded in the lockfile)" : ""}.</p>`
           : ""
       }${
-        w.checked ? `<p class="note">What these checks read: the steps of workflows that run on pull requests or the merge queue, by their commands. A reusable workflow they call, and a test run inside a custom action, are not read.</p>` : ""
+        w.checked ? `<p class="note">What these checks read: the steps of workflows that run on pull requests or the merge queue, by their commands. A workflow or action of this repository that they call is read with them; one from another repository is not.</p>${checks.byDesign.length ? `<p class="note">Not counted, because the file says ${checks.byDesign.length === 1 ? "it is" : "they are"} not meant to block: ${checks.byDesign.slice(0, 6).map((h) => link(h.url, `<code>${e(h.path.split("/").pop())}:${h.line}</code>`)).join(", ")}${checks.byDesign.length > 6 ? ` and ${checks.byDesign.length - 6} more` : ""}.</p>` : ""}${w.unread?.length ? `<p class="note">Could not be read, so nothing is known about ${w.unread.length === 1 ? "it" : "them"}: ${w.unread.map((u) => `<code>${e(u.path.split("/").pop())}:${u.line}</code>`).join(", ")}.</p>` : ""}` : ""
       }`
     : "";
 
@@ -637,7 +637,7 @@ ${brandBar({ site: e(KIT.site), tag: "CI checkup", right: "Read-only, measured f
     ${gradeSeal(grade)}
     <p class="acts">${fixAll ? fixAll.button("btn btn-primary", n === 1 ? "Copy the fix prompt" : `Copy the prompt that fixes ${n > 6 ? "the worst 6" : n === 2 ? "both" : `all ${n}`}`) : ""}<a class="btn btn-glass" href="#found">See what was found</a></p>
     <p class="byline"><span>${e(s.repo.name)}</span><span class="dot" aria-hidden="true">&middot;</span><span>${windowLabel(s.window.since, s.window.until)}</span><span class="dot" aria-hidden="true">&middot;</span><span>${s.window.runsRead} pull-request ${s.window.runsRead === 1 ? "run" : "runs"} read${s.window.maxRuns && s.window.runsRead >= s.window.maxRuns ? ", the newest" : ""}</span><span class="dot" aria-hidden="true">&middot;</span><span>${priv ? "Private" : "Public"} repository</span></p>
-    ${s.noLogin ? `<p class="fine">A quick look: with no GitHub login, only ${s.window.runsRead} runs were read. Run <code class="nw">gh auth login</code>, then the checkup again, for the full one.</p>` : ""}
+    ${s.noLogin ? `<p class="fine">A quick look: ${s.tokenRefused ? "GitHub refused the token" : "with no GitHub login"}, ${s.tokenRefused ? "so only" : "only"} ${s.window.runsRead} runs were read. Run <code class="nw">gh auth login</code>, then the checkup again, for the full one.</p>` : ""}
    </header>
 
    ${s.wait.n > 0 ? statsHtml : ""}

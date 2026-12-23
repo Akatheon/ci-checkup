@@ -1,8 +1,8 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
+import { join, sep } from "node:path";
 import { repoFromRemote } from "./local.mjs";
-import { LOCKFILE, checkWorkflow } from "./workflows.mjs";
+import { LOCKFILE, checkWorkflows, collectActions } from "./workflows.mjs";
 
 const git = (cwd, args) => {
   try {
@@ -12,12 +12,26 @@ const git = (cwd, args) => {
   }
 };
 
+/** One of the repository's own action files, by its folder. Only a plain file inside the repository is read. */
+function actionAt(root, folder) {
+  const home = realpathSync(root);
+  for (const name of ["action.yml", "action.yaml"]) {
+    const path = join(home, folder, name);
+    try {
+      if (realpathSync(path).startsWith(home + sep) && statSync(path).isFile() && statSync(path).size < 1_000_000) return { path: `${folder}/${name}`, text: readFileSync(path, "utf8") };
+    } catch {
+      // Not there: the next name, or none.
+    }
+  }
+  return null;
+}
+
 /**
  * The workflow files as they are on disk now, uncommitted changes included, with the same checks the full checkup runs.
  * Offline: no login, no request, well under a second, so an agent can run it after every edit to a workflow. The shape
  * is `readWorkflowChecks`'s, with plain paths where that one has links.
  */
-export function checkWorkspace(cwd = process.cwd()) {
+export async function checkWorkspace(cwd = process.cwd()) {
   const root = git(cwd, ["rev-parse", "--show-toplevel"]) ?? cwd;
   const remote = git(root, ["remote", "get-url", "origin"]);
   const fullName = remote ? repoFromRemote(remote) : null;
@@ -26,10 +40,12 @@ export function checkWorkspace(cwd = process.cwd()) {
   const names = readdirSync(dir).sort();
   const files = names.filter((n) => /\.ya?ml$/i.test(n));
   const owner = fullName?.split("/")[0];
-  const hits = files.flatMap((n) => checkWorkflow(`.github/workflows/${n}`, readFileSync(join(dir, n), "utf8"), { owner }).map((h) => ({ ...h, url: null })));
+  const texts = files.map((n) => ({ path: `.github/workflows/${n}`, text: readFileSync(join(dir, n), "utf8") }));
+  const actions = await collectActions(texts, (folder) => actionAt(root, folder), { max: Infinity });
+  const { hits, unread } = checkWorkflows(texts, { owner, actions });
   return {
     root,
     fullName,
-    workflows: { checked: true, sha: null, files: files.length, total: files.length, lockfile: names.includes(LOCKFILE), hits },
+    workflows: { checked: true, sha: null, files: files.length, total: files.length, lockfile: names.includes(LOCKFILE), hits: hits.map((h) => ({ ...h, url: null })), unread },
   };
 }

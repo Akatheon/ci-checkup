@@ -2,9 +2,11 @@ import { KIT, OFFER, nextStep } from "../config.mjs";
 import { day, dollars, duration, integer, percent } from "../core/format.mjs";
 import { gradeCheckup } from "../core/grade.mjs";
 import { closingLine } from "../core/metrics.mjs";
+import { groupChecks } from "../core/workflows.mjs";
 import { compareDetail, compareLine, measuredOn } from "./compare.mjs";
 import { findings } from "./findings.mjs";
 import { SEGMENTS } from "./html.mjs";
+import { byDesignLine } from "./workspace.mjs";
 
 /** The report in a few lines, for a terminal, an agent's answer or a pull-request comment. */
 export function renderMarkdown(summary) {
@@ -23,7 +25,7 @@ export function renderMarkdown(summary) {
     lines.push("");
   }
   if (s.noLogin) {
-    lines.push(`No GitHub login was found, so this is a quick look at ${s.window.runsRead} runs. For the full checkup: \`gh auth login\` (or set GH_TOKEN), then run it again.`);
+    lines.push(`${s.tokenRefused ? "GitHub refused your token (401)" : "No GitHub login was found"}, so this is a quick look at ${s.window.runsRead} runs. For the full checkup: \`gh auth login\` (or set GH_TOKEN), then run it again.`);
     lines.push("");
   }
   lines.push("| | |");
@@ -63,6 +65,12 @@ export function renderMarkdown(summary) {
     lines.push(`Workflow files: the first ${s.workflows.files} of ${s.workflows.total} were read.`);
     lines.push("");
   }
+  if (s.workflows?.unread?.length) {
+    lines.push(`Workflow files that could not be read, so nothing is known about them: ${s.workflows.unread.map((u) => `\`${u.path}:${u.line}\``).join(", ")}.`);
+    lines.push("");
+  }
+  const byDesign = groupChecks(s.workflows).byDesign;
+  if (byDesign.length) lines.push(byDesignLine(byDesign), "");
   if (s.suite) {
     const t = s.suite;
     const read = t.prs?.checked ? `the changed files of ${t.prs.read} pull requests` : `pull requests not read (${t.prs?.reason})`;

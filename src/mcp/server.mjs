@@ -85,7 +85,7 @@ const text = (t, isError = false) => ({ content: [{ type: "text", text: t }], ..
 export async function callTool(name, args = {}) {
   switch (name) {
     case "check_workflow_files":
-      return text(renderWorkspaceMarkdown(checkWorkspace(args.path || process.cwd())));
+      return text(renderWorkspaceMarkdown(await checkWorkspace(args.path || process.cwd())));
     // The checkup's name before 0.4.0, still answered so an agent set up then keeps working.
     case "ci_wait_report":
     case "ci_checkup": {

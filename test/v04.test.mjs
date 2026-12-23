@@ -69,14 +69,14 @@ const folder = (yaml) => {
 const BAD = "on: pull_request\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: some/thing@v1\n      - run: npm test || true\n";
 
 test("workflow files on disk: each problem with its line and a fix, offline", async () => {
-  const found = workspaceFindings(checkWorkspace(folder(BAD)));
+  const found = workspaceFindings(await checkWorkspace(folder(BAD)));
   assert.deepEqual(found.map((f) => f.key), ["falsegreen", "unpinned", "superseded"]);
   assert.equal(found[0].severity, "error");
   assert.equal(found[0].places[0].line, 7);
   for (const f of found) assert.ok(f.fix.do && f.fix.prompt);
   const answer = await callTool("check_workflow_files", { path: folder(BAD) });
   assert.match(answer.content[0].text, /ci\.yml:7/);
-  assert.equal(checkWorkspace(mkdtempSync(join(tmpdir(), "ci-checkup-none-"))).workflows.checked, false);
+  assert.equal((await checkWorkspace(mkdtempSync(join(tmpdir(), "ci-checkup-none-")))).workflows.checked, false);
 });
 
 test("the workflow the report offers passes the kit's own check", () => {

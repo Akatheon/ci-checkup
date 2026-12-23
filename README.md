@@ -18,7 +18,7 @@ Run `npx -y ci-checkup@latest` here. Show me our grade and the findings with the
 
 ## What it catches
 
-- **Tests that fail while the check stays green**: `continue-on-error: true` or `|| true` on a test step, linked to the line.
+- **Tests that fail while the check stays green**: `continue-on-error: true` or `|| true` on a test step, linked to the line. It follows the workflows and actions of your own that a workflow calls, so one hidden a file away is found too.
 - **Flaky jobs**: failed, then passed on the same commit, linked to both attempts.
 - **Runs nobody stopped**: still going after a newer push replaced them, with the minutes they used.
 - **Where the wait goes**: queued for a machine, setup, tests, or jobs that ran no tests at all.
@@ -36,7 +36,7 @@ Every number links to the run or line it came from. Every finding has a fix, and
 After changing a file in .github/workflows, run `npx -y ci-checkup@latest workflows` and fix what it reports. When CI feels slow or a test flakes, run `npx -y ci-checkup@latest`.
 ```
 
-`ci-checkup workflows` reads the workflow files on disk, offline and in under a second. Add `--strict` to fail when a test failure is hidden or untrusted code runs beside secrets.
+`ci-checkup workflows` reads the workflow files on disk, offline and in under a second. Name a folder to check another repository: `ci-checkup workflows ../api`. Add `--strict` to fail when a test failure is hidden or untrusted code runs beside secrets.
 
 **Get it every Monday.** The report has a ready workflow to copy: the grade in the job summary and the report as an artifact, on GitHub's own token.
 

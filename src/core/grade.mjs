@@ -96,6 +96,8 @@ export function gradeCheckup(summary) {
       ? "The workflow files were not read, so their checks are not in this grade."
       : w.total > w.files
         ? `The workflow checks read the first ${w.files} of ${w.total} workflow files.`
-        : null,
+        : w.unread?.length
+          ? `${w.unread.length} of ${w.files} workflow files could not be read and ${w.unread.length === 1 ? "is" : "are"} not in this grade.`
+          : null,
   };
 }

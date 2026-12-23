@@ -27,7 +27,7 @@ export async function run(env = process.env, { measure = measureRepository } = {
   const strict = env.CHECKUP_STRICT === "true";
 
   if (modeFor(env.CHECKUP_MODE, env.GITHUB_EVENT_NAME) === "workflows") {
-    const state = checkWorkspace(env.GITHUB_WORKSPACE || process.cwd());
+    const state = await checkWorkspace(env.GITHUB_WORKSPACE || process.cwd());
     const found = workspaceFindings(state);
     say(renderWorkspaceMarkdown(state));
     set("findings", found.length);

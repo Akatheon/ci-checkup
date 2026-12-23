@@ -22,29 +22,45 @@ export const NO_LOGIN = { runs: 28, prs: 10, workflowFiles: 12 };
  */
 export async function measureRepository(
   repoInput,
-  { days = DEFAULT_DAYS, maxRuns = DEFAULT_MAX_RUNS, testSteps, client, onProgress, onPhase, now = new Date(), checks = false, prs = DEFAULT_MAX_PRS, cwd = process.cwd() } = {},
+  { days = DEFAULT_DAYS, maxRuns = DEFAULT_MAX_RUNS, testSteps, client, onProgress, onPhase, now = new Date(), checks = false, prs = DEFAULT_MAX_PRS, cwd = process.cwd(), anonymous } = {},
 ) {
   const fullName = parseRepo(repoInput);
   if (!fullName) throw new Error(`Not a GitHub repository: ${repoInput}. Give owner/repo or its github.com address.`);
-  const gh = client ?? createClient({ token: await resolveToken() });
+  let gh = client ?? createClient({ token: await resolveToken() });
+  let repo;
+  let tokenRefused = false;
+  try {
+    repo = await gh.get(`/repos/${fullName}`);
+  } catch (error) {
+    if (error.status !== 401) throw error;
+    // An expired or revoked token: a public repository can still be read without one. If that fails too, the refusal is
+    // what there is to fix.
+    gh = anonymous ?? createClient();
+    try {
+      repo = await gh.get(`/repos/${fullName}`);
+    } catch {
+      throw error;
+    }
+    tokenRefused = true;
+  }
   const noLogin = gh.authenticated === false;
   if (noLogin) {
     maxRuns = Math.min(maxRuns, NO_LOGIN.runs);
     prs = Math.min(prs, NO_LOGIN.prs);
   }
-  const repo = await gh.get(`/repos/${fullName}`);
   const full = repo.full_name;
   const since = new Date(now.getTime() - days * 86_400_000).toISOString();
   const phase = (name) => (done, total) => onPhase?.(name, done, total);
 
   const [data, workflows, pulls] = await Promise.all([
     readPullRequestRuns(gh, full, { days, maxRuns, now, repo, onProgress: (done, total) => (onProgress?.(done, total), onPhase?.("runs", done, total)) }),
-    checks ? readWorkflowChecks(gh, full, repo.default_branch ?? "main", { onProgress: phase("files"), ...(noLogin ? { maxFiles: NO_LOGIN.workflowFiles } : {}) }) : null,
+    checks ? readWorkflowChecks(gh, full, repo.default_branch ?? "main", { onProgress: phase("files"), ...(noLogin ? { maxFiles: NO_LOGIN.workflowFiles, maxActions: 0 } : {}) }) : null,
     checks ? readPullRequestFiles(gh, full, { since, max: prs, onProgress: phase("prs") }) : null,
   ]);
 
   const summary = summarize({ repo: data.repo, runs: data.runs, since: data.since, until: data.until, testSteps, maxRuns });
   summary.noLogin = noLogin;
+  summary.tokenRefused = tokenRefused;
   if (checks) {
     summary.workflows = workflows;
     summary.suite = await readSuite(gh, full, { read: pulls, cwd, workflows, pushes: summary.pushes });
@@ -65,7 +81,7 @@ export async function readSuite(gh, fullName, { read, cwd, workflows, pushes = [
     prs: read.checked ? { checked: true, read: read.read, max: read.max } : { checked: false, reason: read.reason },
     removed: removedTests(read),
     // Every workflow file has to be read to say no workflow tested a pull request.
-    untested: workflows?.checked && workflows.total <= workflows.files ? untestedByFilters(read, checks.testers, pushes) : null,
+    untested: workflows?.checked && workflows.total <= workflows.files && !workflows.unread?.length ? untestedByFilters(read, checks.testers, pushes) : null,
     selectors: tools.map((tool) => ({ ...selectorExposure(read, tool), hit: checks.selectors.find((h) => h.tool === tool) })).filter((x) => x.tool),
     skips: root ? skipMarkers(root, fullName) : { checked: false, reason: "ci-checkup ran outside a clone of this repository" },
     android: signals.length ? { signals, ...PLAY_16KB } : null,

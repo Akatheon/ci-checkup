@@ -32,7 +32,7 @@ jobs:
           uv run pytest -q || true
       - name: Lint again
         run: npm run lint || true
-  flaky-allowed:
+  browser:
     continue-on-error: true
     runs-on: ubuntu-latest
     steps:
@@ -43,7 +43,7 @@ jobs:
 
 test("outline places each step in its job, with its run lines", () => {
   const { jobs } = outline(CI);
-  assert.deepEqual(jobs.map((j) => j.id), ["lint", "test", "flaky-allowed", "reusable"]);
+  assert.deepEqual(jobs.map((j) => j.id), ["lint", "test", "browser", "reusable"]);
   const test = jobs[1];
   assert.equal(test.steps.length, 5);
   assert.equal(test.steps[3].name, "Run tests");
