@@ -95,7 +95,7 @@ async function main() {
       if (!existsSync(folder) || !statSync(folder).isDirectory()) throw new Error(`No such folder: ${folder}\nGive the path of a repository on this machine. For one on GitHub: npx ci-checkup owner/repo`);
       const state = await checkWorkspace(folder);
       const found = workspaceFindings(state);
-      process.stdout.write(values.json ? JSON.stringify({ repository: state.fullName, checked: state.workflows.checked, reason: state.workflows.reason ?? null, files: state.workflows.files ?? 0, findings: found }, null, 2) + "\n" : renderWorkspaceMarkdown(state) + "\n");
+      process.stdout.write(values.json ? JSON.stringify({ repository: state.fullName, checked: state.workflows.checked, reason: state.workflows.reason ?? null, files: state.workflows.files ?? 0, testsSeen: state.workflows.testsSeen ?? null, otherCi: state.workflows.otherCi ?? [], findings: found }, null, 2) + "\n" : renderWorkspaceMarkdown(state) + "\n");
       if (values.strict && found.some((f) => f.severity === "error")) process.exitCode = 1;
       return;
     }

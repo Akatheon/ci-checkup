@@ -89,7 +89,13 @@ export function parseYaml(source) {
       const line = at;
       const rest = lines[at].slice(col + 1);
       const inner = col + 1 + indentOf(rest);
-      const body = rest.trimStart();
+      let body = rest.trimStart();
+      // `- &name uses: x`: the anchor names the key beside it. The item is still a map, and starts where the anchor does.
+      const named = body.match(/^&(\S+)\s+(?=\S)/);
+      if (named && KEY.test(body.slice(named[0].length))) {
+        body = body.slice(named[0].length);
+        anchors.set(named[1], text(unquote(body.match(KEY)[2]), line));
+      }
       let item;
       if (!body || body.startsWith("#")) {
         at += 1;
@@ -224,8 +230,19 @@ export function parseYaml(source) {
         const start = here();
         const item = flow(r, line);
         if (!item) return null;
-        if (c === "[") node.items.push(item);
-        else {
+        if (c === "[") {
+          space();
+          if (r.i >= r.s.length) return null;
+          // `[cron: "0 9 * * *"]`: one pair with no braces around it is a map of its own.
+          if (r.s[r.i] === ":" && item.kind === "text") {
+            r.i += 1;
+            space();
+            if (r.i >= r.s.length) return null;
+            const v = /[,\]]/.test(r.s[r.i]) ? text("", start) : flow(r, line);
+            if (!v) return null;
+            node.items.push({ kind: "map", line: start, end: start + 1, entries: [{ key: item.value ?? "", line: start, value: v }] });
+          } else node.items.push(item);
+        } else {
           space();
           let v = text("", start);
           if (r.s[r.i] === ":") {

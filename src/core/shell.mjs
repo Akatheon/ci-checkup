@@ -187,6 +187,28 @@ function read(s, lineAt, state, depth = 0) {
   return out;
 }
 
+/** What prints or filters what a test tool says, and succeeds whatever that was. */
+const PRINTS = /^(tee|xcbeautify|xcpretty|grep|egrep|rg|sed|cat|head|tail|awk|gawk)$/;
+/** A search for a failure or a pass: with it, the script looks at the result itself. */
+const LOOKS_FOR_RESULT = /\b(grep|egrep|rg|awk|gawk|sed)\b.*(fail|error|pass|success|succeed|\bok\b)/i;
+
+/**
+ * Whether a command's result is lost to the pipe it is in: `pytest | tee out.log` ends as `tee` does, unless the shell
+ * runs with pipefail. `commands` are the script's own. Null when something later in the script reads the result: the
+ * pipe's status, or a search of the log for a failure or a pass.
+ */
+export function pipedAway(command, commands) {
+  const from = commands.indexOf(command);
+  const pipe = [];
+  for (let i = from + 1; i < commands.length && commands[i].chain === command.chain && commands[i].after === "|"; i += 1) pipe.push(commands[i]);
+  const last = pipe.at(-1);
+  if (!last || !PRINTS.test(toolOf(last))) return null;
+  if (commands.slice(from + 1).some((c) => /pipestatus/i.test(c.text) || LOOKS_FOR_RESULT.test(c.text))) return null;
+  return last;
+}
+/** The tool a command runs, past what starts it: `bundle exec xcpretty`, `mint run xcbeautify`. */
+const toolOf = ({ words }) => (words.find((w) => !/^(bundle|exec|mint|run|npx|sudo|stdbuf)$/.test(w) && !w.startsWith("-") && !/^\w+=/.test(w)) ?? "").split("/").pop();
+
 /** Whether a command's failure is dropped by what follows it in the same chain: `|| true`, `|| :` or `|| exit 0`. */
 export function swallowedBy(command, commands) {
   const rest = commands.slice(commands.indexOf(command) + 1).filter((c) => c.chain === command.chain);

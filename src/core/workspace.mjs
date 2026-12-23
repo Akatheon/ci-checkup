@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { join, sep } from "node:path";
 import { repoFromRemote } from "./local.mjs";
-import { LOCKFILE, checkWorkflows, collectActions } from "./workflows.mjs";
+import { LOCKFILE, checkWorkflows, collectActions, otherCiIn } from "./workflows.mjs";
 
 const git = (cwd, args) => {
   try {
@@ -42,10 +42,10 @@ export async function checkWorkspace(cwd = process.cwd()) {
   const owner = fullName?.split("/")[0];
   const texts = files.map((n) => ({ path: `.github/workflows/${n}`, text: readFileSync(join(dir, n), "utf8") }));
   const actions = await collectActions(texts, (folder) => actionAt(root, folder), { max: Infinity });
-  const { hits, unread } = checkWorkflows(texts, { owner, actions });
+  const { hits, unread, seen } = checkWorkflows(texts, { owner, actions });
   return {
     root,
     fullName,
-    workflows: { checked: true, sha: null, files: files.length, total: files.length, lockfile: names.includes(LOCKFILE), hits: hits.map((h) => ({ ...h, url: null })), unread },
+    workflows: { checked: true, sha: null, files: files.length, total: files.length, lockfile: names.includes(LOCKFILE), hits: hits.map((h) => ({ ...h, url: null })), unread, seen, testsSeen: seen.tests, otherCi: seen.tests ? [] : otherCiIn(readdirSync(root)) },
   };
 }

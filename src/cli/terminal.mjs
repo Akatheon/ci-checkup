@@ -3,6 +3,7 @@ import { duration, integer, percent } from "../core/format.mjs";
 import { closingLine } from "../core/metrics.mjs";
 import { compareLine } from "../report/compare.mjs";
 import { findings } from "../report/findings.mjs";
+import { workflowAllClear } from "../report/workspace.mjs";
 
 /**
  * The checkup as a person at a terminal sees it: the grade large, the figures beside it, then what was found and what to
@@ -65,6 +66,7 @@ export function renderTerminal(summary, { color = true, width = 88 } = {}) {
     if (found.length > 6) out.push("", dim(`  and ${found.length - 6} more in the report`));
     out.push("");
   }
+  if (s.workflows?.checked) for (const note of workflowAllClear(s.workflows).notes) out.push(`  ${dim(wrap(note, w - 2, "  "))}`, "");
   if (grade.graded && grade.next) out.push(`  ${bold(`To reach ${grade.next.letter}:`)} ${wrap(grade.next.clear.map((d) => `${d.why} (+${d.points})`).join("; "), w - 16, "    ")}`, "");
   out.push(`  ${wrap(closingLine(s), w - 2, "  ")}`, "");
   out.push(`  ${bold("Next:")} ${wrap(nextStep(s.repo.private), w - 8, "  ")}`, `  ${dim(wrap(s.repo.private ? OFFER.private : OFFER.public, w - 2, "  "))}`, "");

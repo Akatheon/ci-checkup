@@ -31,11 +31,11 @@ Half of the 19 popular projects we compare with answer a pull request in **6m 24
 
 ## What it catches
 
-- **Tests that fail while the check stays green**: `continue-on-error: true` or `|| true` on a test step, linked to the line. It follows the workflows and actions of your own that a workflow calls, so one hidden a file away is found too.
+- **Tests that fail while the check stays green**: `continue-on-error: true` or `|| true` on a test step, or a result lost in a pipe (`pytest | tee out.log`), linked to the line. It follows the workflows and actions of your own that a workflow calls, so one hidden a file away is found too.
 - **Flaky jobs**: failed, then passed on the same commit, linked to both attempts.
 - **Runs nobody stopped**: still going after a newer push replaced them, with the minutes they used.
 - **Where the wait goes**: queued for a machine, setup, tests, or jobs that ran no tests at all.
-- **Untrusted code beside your secrets**: `pull_request_target` workflows that check out the pull request's code, and actions pinned to a tag that can be moved.
+- **Untrusted code beside your secrets**: `pull_request_target` workflows that check out the pull request's code, and actions pinned to a tag that can be moved, in your workflows and in your own actions.
 - **Tests that quietly disappeared**: removed by merged pull requests, switched off with a skip marker, or never run because of a paths filter.
 - **How you compare**: your median wait beside popular public projects, measured by this same tool.
 

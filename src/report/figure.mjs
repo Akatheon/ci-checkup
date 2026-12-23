@@ -173,6 +173,8 @@ export const GLYPHS = {
   nontest: G(`<path d="M4 20H60M4 44H60" ${W}/><path d="M4 26H60M4 32H60M4 38H60" stroke="${C.ink}" stroke-opacity=".4"/>`),
   // A gauge reading green over a pipe that leaks: the check passes while the test fails.
   falsegreen: G(`<path d="M4 46H60" ${W}/><path d="M4 52H60" stroke="${C.ink}" stroke-opacity=".3"/><circle cx="32" cy="24" r="16" ${W} fill="${C.sheet}"/><path d="M32 24L42 16" stroke="${C.verified}" stroke-width="2.2" stroke-linecap="round"/><path d="M22 34A14 14 0 0 1 20 22" stroke="${C.ink}" stroke-opacity=".3"/><path d="M38 54V60M44 52L47 58M32 55V61" stroke="${C.crimson}" stroke-width="2" stroke-linecap="round"/>`),
+  // A test capsule breaks before the joint, and the line after it reads green.
+  piped: G(`<path d="M4 32H12M28 32H36M44 32H60" ${W}/><rect x="10" y="22" width="20" height="20" rx="10" stroke="${C.crimson}" stroke-width="1.8" fill="${C.sheet}"/><path d="M16 28L24 36M24 28L16 36" stroke="${C.crimson}" stroke-width="1.8" stroke-linecap="round"/><path d="M36 24V40M44 24V40" ${W}/><path d="M50 20L54 24L60 15" stroke="${C.verified}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M36 48H44" stroke="${C.ink}" stroke-opacity=".35"/>`),
   // A gate left open toward the inside.
   prtarget: G(`<path d="M4 32H22M42 32H60" ${W}/><path d="M22 16V48M42 16V48" ${W}/><path d="M22 18L36 10V40L22 48" stroke="${C.crimson}" stroke-width="2" stroke-linejoin="round" fill="${C.sheet}"/>`),
   // The same capsule twice: one stopped, one through.

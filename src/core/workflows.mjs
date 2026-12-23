@@ -8,9 +8,9 @@
 
 import { posix } from "node:path";
 import { mapLimit } from "./pool.mjs";
-import { commandsIn, swallowedBy } from "./shell.mjs";
+import { commandsIn, pipedAway, swallowedBy } from "./shell.mjs";
 import { isOpenTask, runsTests, testCommands, usesRunner } from "./testcommands.mjs";
-import { filtersOf, readAction, readWorkflow, startsOnPush } from "./workflowfile.mjs";
+import { entryTypes, filtersOf, readAction, readWorkflow, startsOnPush } from "./workflowfile.mjs";
 
 export { outline, pathFilters, triggersOn } from "./workflowfile.mjs";
 export { runsTests } from "./testcommands.mjs";
@@ -21,6 +21,29 @@ const RUN_NAME = /\b(run|runs|running|execute|executes)\b.*\b(tests?|specs?|e2e|
 const TEST_NAME = /\b(tests?|testing|e2e|specs?)\b/i;
 /** A step name that says it does something else around the tests: "Fetch test timings", "Generate docs". */
 const OTHER_NAME = /^(fetch|download|upload|collect|list|cache|publish|comment|detect|analy[sz]e|summari[sz]e|merge|generate|install|prepare|set ?up)\b(?!.*(\b(and|then|runs?|running)\b|&|\+))/i;
+
+/** Actions that fetch, keep, prepare or report, whatever their step is called: "Download changed-run test results". */
+const HELPER_ACTION = /^actions\/(?!github-script)|(^|[/_-])(setup|cache|(up|down)load|artifacts?|comment|report(er)?|summary|notify)([/_-]|$)|test-(results?|report)|junit-report|codecov/i;
+
+/** Names of jobs that ship something: "Deploy preview", `publish`, "Build and release". A test of a release is not one. */
+const SHIPS_NAME = /(^|\b(and|then)\s+|[&/]\s*)(pre-?)?(deploy|publish|releas)/i;
+const CHECKS_NAME = /\b(tests?|check|verif(y|ies|ication)|lint|validat(e|es|ion)|dry[ _-]?run)\b/i;
+const SHIPS_COMMAND = /\b(npm|pnpm|yarn|cargo|poetry|uv|flit|hatch|lerna|changeset)\s+(npm\s+)?publish\b|\btwine upload\b|\bgh release (create|upload)\b|\bgem push\b|\b(vercel|netlify|wrangler|firebase|flyctl|cdk|serverless)\s+(pages\s+)?deploy\b/;
+const SHIPS_ACTION = /^(pypa\/gh-action-pypi-publish|softprops\/action-gh-release|ncipollo\/release-action|changesets\/action|actions\/deploy-pages|peaceiris\/actions-gh-pages|jamesives\/github-pages-deploy-action|cloudflare\/(pages|wrangler)-action|amondnet\/vercel-action|firebaseextended\/action-hosting-deploy|nwtgck\/actions-netlify)@/i;
+const saysItShips = (name) => Boolean(name) && SHIPS_NAME.test(name) && !CHECKS_NAME.test(name.replace(/[_-]/g, " "));
+const shipsByCommand = (s) => SHIPS_ACTION.test(s.uses?.ref ?? "") || s.run.some((r) => SHIPS_COMMAND.test(r.text) && !/--dry-run/.test(r.text));
+/**
+ * Whether a job deploys, publishes or releases when a pull request runs it: stopping one halfway is bad advice. One named
+ * for it whose publishing steps never run on a pull request ("Publish dry-run libraries" does, "Publish libraries" does
+ * not) ships nothing there.
+ */
+function ships(job) {
+  if (job.never.pr) return false;
+  if (job.steps.some((s) => !s.never.pr && shipsByCommand(s))) return true;
+  if (!saysItShips(job.name) && !saysItShips(job.id)) return false;
+  const own = job.steps.filter((s) => shipsByCommand(s) || saysItShips(s.name));
+  return !own.length || own.some((s) => !s.never.pr);
+}
 
 /** Actions that stop a workflow's older runs, by name: styfle/cancel-workflow-action, potiuk/cancel-workflow-runs. */
 const CANCEL_ACTION = /(^|[/_-])cancel[\w-]*(run|workflow|previous|action)|(run|workflow)s?-cancel/i;
@@ -33,7 +56,7 @@ const SCRIPT_INPUTS = ["script", "run", "command", "cmd"];
  * Words with which a workflow, job or step says that its failure is not meant to stop anyone. What says so is listed
  * apart and neither counted nor graded: a check that announces itself as advisory misleads nobody.
  */
-const DOES_NOT_BLOCK = /\b(advisory|non-?blocking|informational|(does|do|should|must|will)( not|n't) (block|fail)|never (blocks?|fails?)|not (a )?(blocking|required)|allowed to fail)\b/i;
+const DOES_NOT_BLOCK = /\b(advisory|non-?blocking|informational|(does|do|should|must|will)( not|n't) (block|fail)|never (blocks?|fails?)|not (a )?(blocking|required)|(allowed|expected) to fail)\b/i;
 const ADVISORY = /\b(advisory|non-?blocking|not (a )?(blocking|required)|informational|optional|experimental|flak(y|e|es|iness)|quarantined?|allow(ed)?[ _-](to[ _-]fail|failures?)|(can|may)[ _-]fail|known[ _-]fail(ures|ing))\b/i;
 
 /** Owners whose actions are GitHub's own; the pin check is about third-party code. */
@@ -52,6 +75,10 @@ export const DOCS = {
   pinning: {
     quote: "A tag can be moved or deleted if a bad actor gains access to the repository storing the action.",
     url: "https://docs.github.com/en/actions/reference/security/secure-use",
+  },
+  pipe: {
+    quote: "When `shell: bash` is specified, `-o pipefail` is also applied to enforce early exit from pipelines that generate a non-zero exit status.",
+    url: "https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax",
   },
   prTarget: {
     quote: "Workflows that use these triggers must not explicitly check out untrusted code, including from pull request forks.",
@@ -122,7 +149,8 @@ function innerScript(words) {
 
 /**
  * What a step's commands are: those of its `run`, or of the script it hands an action. `tests` are the ones that run
- * tests, `hidden` those of them whose failure is dropped on the spot, `open` whether a variable decides what runs.
+ * tests, `hidden` those of them whose failure is dropped on the spot, `piped` those whose result a pipe replaces (which
+ * the shell it runs in decides), `open` whether a variable decides what runs.
  */
 function commandsOf(step) {
   const scripts = [step.script, ...(step.uses && !/^actions\/github-script@/i.test(step.uses.ref) ? SCRIPT_INPUTS.map((k) => step.withScripts[k]).filter(Boolean) : [])];
@@ -132,8 +160,15 @@ function commandsOf(step) {
     const inner = innerScript(c.words);
     return testCommands(inner).some((t) => swallowedBy(t, inner));
   })());
-  return { all, tests, hidden, named: testCommands(all).length > 0, open: all.some(isOpenTask) };
+  const piped = step.uses || /pipefail/.test(step.script.lines.map((l) => l.text).join("\n")) ? [] : tests.filter((c) => !hidden.includes(c) && pipedAway(c, all));
+  return { all, tests, hidden, piped, named: testCommands(all).length > 0, open: all.some(isOpenTask) };
 }
+
+/**
+ * Whether a shell gives a pipe the last command's result: GitHub's default for Linux and macOS (`bash -e`), `sh`, and a
+ * bash template with no pipefail do. `shell: bash` sets pipefail, and PowerShell, cmd and Python are not read here.
+ */
+const losesPipes = (shell, runsOn = "") => (shell ? shell !== "bash" && /^(ba)?sh\b/.test(shell) && !/pipefail/.test(shell) : !/windows/i.test(runsOn));
 
 /** How sure it is that something runs tests: a command that does, a call that may, or neither. */
 const SURE = 2;
@@ -171,7 +206,7 @@ export function checkWorkflows(files, { owner, actions = {} } = {}) {
       if (seen.has(action)) return 0;
       return Math.max(0, ...action.steps.map((s) => stepTests(s, use, new Set([...seen, action]))));
     }
-    if (step.uses && (RUN_NAME.test(step.name ?? "") || /^cypress-io\/github-action@/i.test(step.uses.ref))) return SURE;
+    if (step.uses && ((RUN_NAME.test(step.name ?? "") && !OTHER_NAME.test(step.name) && !HELPER_ACTION.test(step.uses.ref.split("@")[0])) || /^cypress-io\/github-action@/i.test(step.uses.ref))) return SURE;
     return TEST_NAME.test(step.name ?? "") || c.named ? MAYBE : 0;
   };
   /** The same for a workflow, with the workflows it calls. `named` counts a variable task under a test's name as sure. */
@@ -187,22 +222,29 @@ export function checkWorkflows(files, { owner, actions = {} } = {}) {
     }));
   };
   /**
-   * Whether a workflow, or one it calls, stops its older runs. A call into this repository that was not read may, so it
-   * counts as if it did: what is not known is never reported.
+   * How sure it is that a workflow, or one it calls, stops its older runs. A call into this repository that was not read
+   * may, and so may one of several jobs: neither is reported, and neither is said to be fine.
    */
   const flowCancels = (path, seen = new Set()) => {
     const flow = flows.get(path);
-    if (seen.has(path)) return false;
-    if (!flow || flow.error) return true;
+    if (seen.has(path)) return 0;
+    if (!flow || flow.error) return MAYBE;
     const next = new Set([...seen, path]);
     const stepCancels = (s, inside = new Set()) => {
-      if (CANCEL_ACTION.test(s.uses?.ref.split("@")[0] ?? "")) return true;
+      const ref = s.uses?.ref ?? "";
+      if (CANCEL_ACTION.test(ref.split("@")[0])) return SURE;
+      // This one skips a repeated run, and stops an older one only when told to.
+      if (/^fkirc\/skip-duplicate-actions@/i.test(ref)) return s.with.cancel_others?.value === "true" ? SURE : /\$\{\{/.test(s.with.cancel_others?.value ?? "") ? MAYBE : 0;
       const action = actionOf(s);
-      if (action === "unread" || action?.error) return true;
-      if (action) return !inside.has(action) && action.steps.some((x) => stepCancels(x, new Set([...inside, action])));
-      return s.run.some((r) => CANCEL_COMMAND.test(r.text)) || /cancelWorkflowRun\b/.test(s.with.script?.value ?? "");
+      if (action === "unread" || action?.error) return MAYBE;
+      if (action) return inside.has(action) ? 0 : Math.max(0, ...action.steps.map((x) => stepCancels(x, new Set([...inside, action]))));
+      return s.run.some((r) => CANCEL_COMMAND.test(r.text)) || /cancelWorkflowRun\b/.test(s.with.script?.value ?? "") ? SURE : 0;
     };
-    return flow.cancels || flow.jobs.some((j) => j.cancels || (j.uses && localWorkflow(j.uses.ref) && flowCancels(localWorkflow(j.uses.ref), next)) || j.steps.some((s) => stepCancels(s)));
+    if (flow.cancels) return SURE;
+    const jobs = flow.jobs.filter((j) => !never(j, ON_PR));
+    const each = jobs.map((j) => (j.cancels ? SURE : j.uses ? (localWorkflow(j.uses.ref) ? flowCancels(localWorkflow(j.uses.ref), next) : 0) : 0));
+    const steps = Math.max(0, ...jobs.flatMap((j) => j.steps.map((s) => stepCancels(s))));
+    return Math.max(steps, each.length && each.every((x) => x === SURE) ? SURE : each.some((x) => x > 0) ? MAYBE : 0);
   };
 
   // What each file is run for: a workflow gates pull requests when it starts on one or in the merge queue, or when one
@@ -231,14 +273,17 @@ export function checkWorkflows(files, { owner, actions = {} } = {}) {
   }
 
   const hits = [];
-  const checkSteps = ({ path, lines, steps, start, end, job, says, env, use }) => {
+  // What there was to check, so that a clean result is only ever said about something that was looked at.
+  const seen = { tests: false, prTarget: 0, pins: 0, pushes: 0, stopped: 0 };
+  const checkSteps = ({ path, lines, steps, start, end, job, says, env, use, shell = null, runsOn = "", guards = [] }) => {
     const hit = hitter(hits, path, lines);
     for (const [i, step] of steps.entries()) {
       if (never(step, use)) continue;
-      const { all, hidden } = commands(step);
+      const { all, hidden, piped } = commands(step);
       const tests = stepTests(step, use) === SURE;
+      if (use.gates && tests) seen.tests = true;
       // The file's own word for it: a name, or a comment above the step or above the one that prepares it.
-      const advisory = use.advisory || ADVISORY.test(`${says} ${step.name ?? ""}`) || saysSo(lines, step.start) || (i > 0 && saysSo(lines, steps[i - 1].start));
+      const advisory = use.advisory || ADVISORY.test(`${says} ${step.name ?? ""}`) || saysSo(lines, step.start) || (i > 0 && saysSo(lines, steps[i - 1].start)) || echoesSo(steps[i + 1]);
       const extra = { job, step: step.name };
       if (use.gates && step.continueOnError !== null && tests) {
         // Something else that reads this step's result (its id, or every step's through toJSON(steps)) may still fail
@@ -248,12 +293,16 @@ export function checkWorkflows(files, { owner, actions = {} } = {}) {
         if (!read) hit(advisory || saysSo(lines, step.continueOnError) ? "by-design" : "continue-step", step.continueOnError, extra);
       }
       if (use.gates) for (const c of hidden) hit(advisory || saysSo(lines, c.line) ? "by-design" : "swallowed", c.line, extra);
+      // A later step may read the log the pipe wrote, and decide by it.
+      if (use.gates && step.continueOnError === null && losesPipes(step.shell ?? shell, runsOn)) {
+        for (const c of piped) if (!readLater(c, all, steps.slice(i + 1))) hit(advisory || saysSo(lines, c.line) ? "by-design" : "piped", c.line, extra);
+      }
       // A selector's flag can sit in the test command or in a variable that command uses (`pytest ${PYTEST_ARGUMENTS}`,
       // set in an env block), so each test command is read with the variables it names filled in. Other commands,
       // comments and step names in the same step are not read.
       if (use.gates) {
         const vars = { ...env, ...known(step.env, env) };
-        const seen = new Set();
+        const picked = new Set();
         for (const c of all) {
           const text = c.words.join(" ");
           const assign = text.match(/^\$?([A-Za-z_][A-Za-z0-9_]*)\s*(\+?)=\s*(.+)$/s);
@@ -264,8 +313,8 @@ export function checkWorkflows(files, { owner, actions = {} } = {}) {
           const command = ` ${expandVars(text, vars)}`;
           if (/^\s*(echo|printf)\b/.test(command) || !(runsTests(text) || runsTests(command) || /\b(jest|vitest|pytest)\b/.test(command))) continue;
           for (const [tool, sel] of Object.entries(SELECTORS)) {
-            if (!seen.has(tool) && sel.test(command)) {
-              seen.add(tool);
+            if (!picked.has(tool) && sel.test(command)) {
+              picked.add(tool);
               hit("selector", c.line, { ...extra, tool });
             }
           }
@@ -273,8 +322,22 @@ export function checkWorkflows(files, { owner, actions = {} } = {}) {
       }
       if (use.prTarget && /^actions\/checkout@/i.test(step.uses?.ref ?? "")) {
         const ref = step.with.ref;
-        if (ref && /github\.event\.pull_request\.head\.|github\.head_ref|refs\/pull\//.test(ref.value)) hit("pr-target-checkout", ref.line, { job });
+        if (ref && /github\.event\.pull_request\.head\.|github\.head_ref|refs\/pull\//.test(ref.value)) hit("pr-target-checkout", ref.line, { job, guards });
       }
+    }
+  };
+
+  /** Every `uses:` of someone else's action that a tag or branch names, and how many there were to check. */
+  const checkPins = (hit, uses, extra = {}) => {
+    const pins = new Map();
+    for (const u of uses) if (u) pins.set(u.line, u.ref);
+    for (const [line, value] of [...pins].sort((a, b) => a[0] - b[0])) {
+      const m = value.match(/^([^@\s]+)@(\S+)$/);
+      if (!m || /^(\.|\$)\//.test(m[1]) || m[1].startsWith("docker://")) continue;
+      const actionOwner = m[1].split("/")[0].toLowerCase();
+      if (FIRST_PARTY.has(actionOwner) || actionOwner === String(owner ?? "").toLowerCase()) continue;
+      seen.pins += 1;
+      if (!/^[0-9a-f]{40}$/.test(m[2])) hit("unpinned", line, { action: m[1], ref: m[2], ...extra });
     }
   };
 
@@ -288,14 +351,16 @@ export function checkWorkflows(files, { owner, actions = {} } = {}) {
     const hit = hitter(hits, path, lines);
     const use = reach.get(path) ?? { gates: false, prTarget: false, advisory: false };
     const env = known(flow.env);
+    if (use.prTarget) seen.prTarget += 1;
     for (const job of jobs) {
       if (never(job, use)) continue;
       const says = `${flow.name ?? ""} ${job.name ?? job.id}`;
-      if (use.gates && job.continueOnError !== null && job.steps.some((s) => stepTests(s, use) === SURE)) {
-        hit(use.advisory || ADVISORY.test(says) || saysSo(lines, job.start) || saysSo(lines, job.continueOnError) ? "by-design" : "continue-job", job.continueOnError, { job: job.id });
+      // A job that ships something is not the check a pull request waits for, whatever it runs first.
+      if (use.gates && job.continueOnError !== null && !ships(job) && job.steps.some((s) => stepTests(s, use) === SURE)) {
+        hit(use.advisory || ADVISORY.test(says) || saysSo(lines, job.start) || saysSo(lines, job.continueOnError) || job.steps.some(echoesSo) ? "by-design" : "continue-job", job.continueOnError, { job: job.id });
       }
       const all = { ...env, ...known(job.env, env) };
-      checkSteps({ path, lines, steps: job.steps, start: job.start, end: job.end, job: job.id, says, env: all, use });
+      checkSteps({ path, lines, steps: job.steps, start: job.start, end: job.end, job: job.id, says, env: all, use, shell: job.shell ?? flow.shell, runsOn: `${job.runsOn} ${windowsOnly(lines, job) ? "windows" : ""}`, guards: use.prTarget ? guardsOf(flow, job) : [] });
     }
 
     // A workflow that may test pull requests: one that runs tests, or calls something that may, on pull_request or in
@@ -308,27 +373,63 @@ export function checkWorkflows(files, { owner, actions = {} } = {}) {
     }
     // Nothing it runs cancels an older run, so a newer push leaves it working to the end. Said only of a workflow that
     // a push starts and that is seen to run tests.
-    if (startsOnPush(flow) && flowTests(path, true) === SURE && !flowCancels(path)) hit("no-cancel", on.line);
+    if ((onPr || onQueue) && flowTests(path, true) === SURE) seen.tests = true;
+    if (startsOnPush(flow) && flowTests(path, true) === SURE) {
+      seen.pushes += 1;
+      const stops = flowCancels(path);
+      if (stops === SURE) seen.stopped += 1;
+      // Not said of one that deploys, publishes or releases: stopping that halfway is worse than letting it end.
+      if (stops === 0 && !jobs.some(ships)) hit("no-cancel", on.line);
+    }
 
     // Pins: every `uses:` in the file, steps and reusable workflows alike.
-    const pins = new Map();
-    for (const u of jobs.flatMap((j) => [j.uses, ...j.steps.map((s) => s.uses)])) if (u) pins.set(u.line, u.ref);
-    for (const [line, value] of [...pins].sort((a, b) => a[0] - b[0])) {
-      const m = value.match(/^([^@\s]+)@(\S+)$/);
-      if (!m || m[1].startsWith("./") || m[1].startsWith("docker://")) continue;
-      const actionOwner = m[1].split("/")[0].toLowerCase();
-      if (FIRST_PARTY.has(actionOwner) || actionOwner === String(owner ?? "").toLowerCase() || /^[0-9a-f]{40}$/.test(m[2])) continue;
-      hit("unpinned", line, { action: m[1], ref: m[2] });
-    }
+    checkPins(hit, jobs.flatMap((j) => [j.uses, ...j.steps.map((s) => s.uses)]));
   }
-  // The repository's own actions, for what the workflows that gate pull requests run through them.
+  // The repository's own actions: their pins, and what the workflows that gate pull requests run through them.
   for (const [dir, action] of local) {
-    if (action.error) unread.push({ path: action.path, line: action.error.line + 1, reason: action.error.message });
+    if (action.error) {
+      unread.push({ path: action.path, line: action.error.line + 1, reason: action.error.message });
+      continue;
+    }
+    checkPins(hitter(hits, action.path, action.lines), action.steps.map((s) => s.uses), { inAction: true });
     const use = reach.get(dir);
-    if (use?.gates && !action.error) checkSteps({ ...action, start: 0, end: action.lines.length, job: null, says: action.name ?? "", env: {}, use });
+    if (use?.gates) checkSteps({ ...action, start: 0, end: action.lines.length, job: null, says: action.name ?? "", env: {}, use });
   }
-  return { hits, unread };
+  return { hits, unread, seen };
 }
+
+/** Whether the step after a test prints that it is meant to fail: `echo 'karma tests expected to fail'`. */
+const echoesSo = (step) => Boolean(step?.run.some((r) => /^echo\b/.test(r.text) && DOES_NOT_BLOCK.test(r.text)));
+
+/** Whether a later step reads the log a pipe wrote and looks in it for a failure or a pass. */
+function readLater(command, all, later) {
+  const from = all.indexOf(command);
+  const logs = all.slice(from + 1).filter((c) => c.chain === command.chain && c.after === "|" && c.words[0] === "tee").flatMap((c) => c.words.slice(1)).filter((w) => !w.startsWith("-")).map((w) => w.split("/").pop());
+  return logs.some((log) => log.length > 2 && !log.includes("$") && later.some((s) => s.run.some((r) => r.text.includes(log) && /\b(grep|egrep|rg|awk|sed)\b.*(fail|error|pass|success|\bok\b)/i.test(r.text))));
+}
+
+/** Whether a job whose machine a matrix picks names Windows and no other system. */
+const windowsOnly = (lines, job) => {
+  const text = lines.slice(job.start, job.end).join("\n");
+  return /\$\{\{/.test(job.runsOn) && /\bwindows-/i.test(text) && !/\b(ubuntu|macos|linux)/i.test(text);
+};
+
+/**
+ * What a pull_request_target job checks before it touches the pull request's code, as far as the file says: a label, who
+ * opened it, that it comes from this repository, or a token that can only read. A job it needs guards it too.
+ */
+function guardsOf(flow, job, depth = 0) {
+  const types = entryTypes(flow);
+  const text = job.if;
+  const out = new Set();
+  if (/\blabels?\b/.test(text) || (types.length && types.every((t) => t === "labeled"))) out.add("a label");
+  if (/author_association|user\.login|github\.actor|triggering_actor|user\.type/.test(text)) out.add("who opened it");
+  if (/head\.repo\.full_name\s*==\s*github\.repository|head\.repo\.fork\s*==\s*false|!\s*github\.event\.pull_request\.head\.repo\.fork|github\.repository\s*==\s*github\.event\.pull_request\.head\.repo\.full_name/.test(text)) out.add("that it comes from this repository");
+  if (depth < 3) for (const id of job.needs) for (const j of flow.jobs) if (j.id === id) for (const g of guardsOf(flow, j, depth + 1)) if (g !== READ_ONLY) out.add(g);
+  if (depth === 0 && (job.readOnly ?? flow.readOnly)) out.add(READ_ONLY);
+  return [...out];
+}
+const READ_ONLY = "read-only";
 
 const hitter = (hits, path, lines) => (kind, i, extra = {}) => hits.push({ kind, path, line: i + 1, text: lines[i].trim().slice(0, 160), ...extra });
 
@@ -339,13 +440,16 @@ function saysSo(lines, i) {
   return DOES_NOT_BLOCK.test(said.join(" ").replace(/\s+/g, " "));
 }
 
-/** The path of a workflow in this repository that a job calls (`./.github/workflows/x.yml`), or null. */
-const localWorkflow = (ref) => ref.match(/^\.\/(\.github\/workflows\/[^/@\s]+\.ya?ml)$/i)?.[1] ?? null;
+/**
+ * The path of a workflow in this repository that a job calls (`./.github/workflows/x.yml`, or GitHub's newer form of the
+ * same, `$/.github/workflows/x.yml`), or null.
+ */
+const localWorkflow = (ref) => ref.match(/^[.$]\/(\.github\/workflows\/[^/@\s]+\.ya?ml)$/i)?.[1] ?? null;
 
-/** The folder of an action in this repository that a step calls (`./path/to/action`), or null. Never outside it. */
+/** The folder of an action in this repository that a step calls (`./path/to/action` or `$/…`), or null. Never outside it. */
 export function localAction(ref) {
-  if (!/^\.\//.test(ref ?? "") || ref.includes("${{")) return null;
-  const dir = posix.normalize(ref).replace(/\/$/, "");
+  if (!/^[.$]\//.test(ref ?? "") || ref.includes("${{")) return null;
+  const dir = posix.normalize(ref.replace(/^\$/, ".")).replace(/\/$/, "");
   return dir === ".." || dir.startsWith("../") ? null : dir;
 }
 
@@ -417,19 +521,27 @@ export async function readWorkflowChecks(client, fullName, branch, { maxFiles = 
       },
       { max: maxActions },
     );
-    const { hits, unread } = checkWorkflows(texts, { owner, actions });
+    const { hits, unread, seen } = checkWorkflows(texts, { owner, actions });
+    // Only when no test was seen here is it worth asking whether another CI runs them: one more request, and none
+    // without a login, when there are few to spend.
+    const otherCi = seen.tests || maxActions === 0 ? [] : otherCiIn(await client.get(`/repos/${fullName}/contents`, { ref: sha }).then((l) => (Array.isArray(l) ? l.map((f) => f.name) : []), () => []));
     const linked = hits.map((h) => ({ ...h, url: `https://github.com/${fullName}/blob/${sha}/${encodePath(h.path)}#L${h.line}` }));
-    return { checked: true, sha, files: files.length, total: all.length, lockfile, hits: linked, unread };
+    return { checked: true, sha, files: files.length, total: all.length, lockfile, hits: linked, unread, seen, testsSeen: seen.tests, otherCi };
   } catch (error) {
     return { checked: false, reason: error.status === 404 ? "no workflow folder" : "workflow files not readable with this login" };
   }
 }
 
+/** Another CI's configuration, by the name it has at the top of a repository. */
+const OTHER_CI = { ".circleci": "CircleCI", ".buildkite": "Buildkite", "bitrise.yml": "Bitrise", Jenkinsfile: "Jenkins", ".travis.yml": "Travis CI", "azure-pipelines.yml": "Azure Pipelines", ".gitlab-ci.yml": "GitLab CI" };
+export const otherCiIn = (names) => Object.keys(OTHER_CI).filter((n) => names.includes(n)).map((n) => OTHER_CI[n]);
+
 /** The checks grouped as the report shows them. */
 export function groupChecks(w) {
-  if (!w?.checked) return { falseGreen: [], unpinned: [], prTarget: [], selectors: [], testers: [], noCancel: [], byDesign: [] };
+  if (!w?.checked) return { falseGreen: [], piped: [], unpinned: [], prTarget: [], selectors: [], testers: [], noCancel: [], byDesign: [] };
   return {
     falseGreen: w.hits.filter((h) => h.kind === "continue-step" || h.kind === "continue-job" || h.kind === "swallowed"),
+    piped: w.hits.filter((h) => h.kind === "piped"),
     unpinned: w.lockfile ? [] : w.hits.filter((h) => h.kind === "unpinned"),
     prTarget: w.hits.filter((h) => h.kind === "pr-target-checkout"),
     selectors: w.hits.filter((h) => h.kind === "selector"),

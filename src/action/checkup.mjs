@@ -46,7 +46,7 @@ export async function run(env = process.env, { measure = measureRepository } = {
   set("score", grade.graded ? grade.score : "");
   set("findings", findings(summary).length);
   set("report", folder);
-  return strict && findings(summary).some((f) => f.key === "falsegreen" || f.key === "prtarget") ? 1 : 0;
+  return strict && findings(summary).some((f) => ["falsegreen", "piped", "prtarget"].includes(f.key)) ? 1 : 0;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

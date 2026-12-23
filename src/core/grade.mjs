@@ -48,6 +48,7 @@ export function gradeCheckup(summary) {
     return { graded: false, reason: "Not graded: no step in these pushes was recognised as a test step. Name yours with --test-steps \"<regex>\" and run it again." };
   }
   const deductions = [];
+  const aside = [];
   const take = (area, points, why) => {
     if (points > 0) deductions.push({ area, points, why });
   };
@@ -79,7 +80,10 @@ export function gradeCheckup(summary) {
     const g = groupChecks(w);
     if (g.falseGreen.length) take("Workflows", 15, `${g.falseGreen.length} test ${g.falseGreen.length === 1 ? "step or job reports" : "steps or jobs report"} success even when the tests fail`);
     if (g.prTarget.length) take("Workflows", 15, `A pull_request_target workflow checks out the pull request's code`);
-    const actions = new Set(g.unpinned.map((h) => h.action)).size;
+    // Newer checks are reported and not graded until the rubric says so: a result lost in a pipe, and pins inside the
+    // repository's own actions.
+    const actions = new Set(g.unpinned.filter((h) => !h.inAction).map((h) => h.action)).size;
+    if (g.piped.length) aside.push(`${g.piped.length} test ${g.piped.length === 1 ? "step" : "steps"} whose failure a pipe hides ${g.piped.length === 1 ? "is" : "are"} listed above and cost no points here.`);
     if (actions) take("Workflows", actions >= 10 ? 10 : 5, `${actions} third-party ${actions === 1 ? "action is" : "actions are"} pinned to a tag, not a commit`);
   }
 
@@ -92,12 +96,18 @@ export function gradeCheckup(summary) {
     deductions,
     next: nextGrade(score, deductions),
     workflowsChecked: Boolean(w?.checked),
-    note: !w?.checked
-      ? "The workflow files were not read, so their checks are not in this grade."
-      : w.total > w.files
-        ? `The workflow checks read the first ${w.files} of ${w.total} workflow files.`
-        : w.unread?.length
-          ? `${w.unread.length} workflow or action ${w.unread.length === 1 ? "file could not be read and is" : "files could not be read and are"} not in this grade.`
-          : null,
+    note:
+      [
+        !w?.checked
+          ? "The workflow files were not read, so their checks are not in this grade."
+          : w.total > w.files
+            ? `The workflow checks read the first ${w.files} of ${w.total} workflow files.`
+            : w.unread?.length
+              ? `${w.unread.length} workflow or action ${w.unread.length === 1 ? "file could not be read and is" : "files could not be read and are"} not in this grade.`
+              : null,
+        ...aside,
+      ]
+        .filter(Boolean)
+        .join(" ") || null,
   };
 }

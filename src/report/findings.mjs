@@ -11,7 +11,15 @@ const base = (path) => String(path).split("/").pop();
 const monthYear = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
 
 /** Sharpest first: a check that lies, then an answer that cannot be trusted, then time spent for nothing, then the wait. */
-export const ORDER = ["falsegreen", "prtarget", "untested", "selector", "flaky", "superseded", "failures", "removed", "tail", "tests", "machines", "nontest", "skips", "macos", "unpinned", "play16k", "reruns"];
+export const ORDER = ["falsegreen", "piped", "prtarget", "untested", "selector", "flaky", "superseded", "failures", "removed", "tail", "tests", "machines", "nontest", "skips", "macos", "unpinned", "play16k", "reruns"];
+
+/** What a pull_request_target job was seen to check first, or what such a workflow can reach when nothing was seen. */
+export function guardLine(guards) {
+  const checks = guards.filter((g) => g !== "read-only");
+  const first = checks.length ? `This one checks ${checks.length > 1 ? `${checks.slice(0, -1).join(", ")} and ${checks.at(-1)}` : checks[0]} first: make sure that is enough.` : "";
+  const token = guards.includes("read-only") ? "Its token can only read." : checks.length ? "" : "These workflows can reach the repository's secrets and write access.";
+  return [first, token].filter(Boolean).join(" ");
+}
 
 /**
  * The findings a checkup leads with, each from a figure already measured and linked to where it came from. Nothing
@@ -41,6 +49,19 @@ export function findings(summary) {
       link: "Open that line",
     });
   }
+  if (checks.piped.length) {
+    const h = checks.piped[0];
+    const n = checks.piped.length;
+    out.push({
+      key: "piped",
+      tone: "broken",
+      label: "Lost in a pipe",
+      title: `${n} test ${n === 1 ? "step passes" : "steps pass"} even when the tests fail, because of a pipe`,
+      detail: `The step takes the result of the command after the \`|\`, not the tests' (${where(h)}). GitHub's docs: "${DOCS.pipe.quote}" This step does not set it.`,
+      url: h.url,
+      link: "Open that line",
+    });
+  }
   if (checks.prTarget.length) {
     const h = checks.prTarget[0];
     out.push({
@@ -48,7 +69,7 @@ export function findings(summary) {
       tone: "broken",
       label: "Untrusted code",
       title: "A pull_request_target workflow checks out the pull request's own code",
-      detail: `${where(h)}. GitHub's docs: "${DOCS.prTarget.quote}" These workflows can reach the repository's secrets and write access.`,
+      detail: `${where(h)}. GitHub's docs: "${DOCS.prTarget.quote}" ${guardLine(h.guards ?? [])}`,
       url: h.url,
       link: "Open that line",
     });

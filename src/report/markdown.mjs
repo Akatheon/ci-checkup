@@ -6,7 +6,7 @@ import { groupChecks } from "../core/workflows.mjs";
 import { compareDetail, compareLine, measuredOn } from "./compare.mjs";
 import { findings } from "./findings.mjs";
 import { SEGMENTS } from "./html.mjs";
-import { byDesignLine } from "./workspace.mjs";
+import { byDesignLine, workflowAllClear } from "./workspace.mjs";
 
 /** The report in a few lines, for a terminal, an agent's answer or a pull-request comment. */
 export function renderMarkdown(summary) {
@@ -69,6 +69,7 @@ export function renderMarkdown(summary) {
     lines.push(`Workflow files that could not be read, so nothing is known about them: ${s.workflows.unread.map((u) => `\`${u.path}:${u.line}\``).join(", ")}.`);
     lines.push("");
   }
+  if (s.workflows?.checked) for (const note of workflowAllClear(s.workflows).notes) lines.push(note, "");
   const byDesign = groupChecks(s.workflows).byDesign;
   if (byDesign.length) lines.push(byDesignLine(byDesign), "");
   if (s.suite) {

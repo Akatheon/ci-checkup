@@ -33,6 +33,7 @@ const TASKS = {
   truffle: ["test"],
   terraform: ["test"],
   tofu: ["test"],
+  helm: ["unittest"],
   stack: ["test"],
   cabal: ["test"],
   sbt: ["test"],
@@ -105,10 +106,10 @@ const RUN_EXEC = {
 const DOCKER_VALUES = "-e --env -v --volume -w --workdir --name --network --net --env-file --entrypoint -u --user -p --publish --platform --mount --add-host --cap-add --cap-drop --memory -m --cpus --shm-size --gpus --label -l --hostname -h --ipc --pid --runtime --security-opt --tmpfs --ulimit --link --index";
 const COMPOSE_VALUES = "-f --file -p --project-name --env-file --profile --project-directory --progress";
 
-const TEST_WORD = /^(tests?|e2e|unittests?|pytest|vitest|jest|playwright|cypress|rspec|phpunit)$/;
+const TEST_WORD = /^(tests?|e2e|unittests?|runtests?|runtox|pytest|vitest|jest|playwright|cypress|rspec|phpunit)$/;
 /** Words that say a test's surroundings are being made ready, built or read, not that tests run. */
 const NOT_RUNNING =
-  /^(build|rebuild|assemble|compile|install|uninstall|setup|teardown|down|up|start|stop|restart|serve|lint|format|fmt|typecheck|type|types|typing|tsc|clean|prepare|deps|dependencies|fixtures?|generate|gen|codegen|update|upgrade|report|reports|reporter|upload|download|distribute|deploy|release|publish|list|harness|pull|push|init|seed|migrate|bundle|write|read|create|make|detect|comment|find|select|collect|shard|split|count|counts|compare|parse|merge|triage|summary|summarize|results?|env|image|images|containers?|docs?|open|watch|debug|copy|analy[sz]e|extract|fetch|get|set|check|validate|verify|add|remove|delete|cache|config|configure|plan|label|notify|post|send|server)$/;
+  /^(build|rebuild|parallelize|assemble|compile|install|uninstall|setup|teardown|down|up|start|stop|restart|serve|lint|format|fmt|typecheck|type|types|typing|tsc|clean|prepare|deps|dependencies|fixtures?|generate|gen|codegen|update|upgrade|report|reports|reporter|upload|download|distribute|deploy|release|publish|list|harness|pull|push|init|seed|migrate|bundle|write|read|create|make|detect|comment|find|select|collect|shard|split|count|counts|compare|parse|merge|triage|summary|summarize|results?|env|image|images|containers?|docs?|open|watch|debug|copy|analy[sz]e|extract|fetch|get|set|check|validate|verify|add|remove|delete|cache|config|configure|plan|label|notify|post|send|server)$/;
 
 /** Whether a script's, target's or lane's name says that running it runs tests: `test:unit`, `python-tests`, `runE2E`. */
 export function isTestName(name) {
@@ -170,8 +171,8 @@ function runs(input, depth = 0) {
   const name = base(head).toLowerCase();
   const again = (w) => runs(w, depth + 1);
   const line = ` ${args.join(" ")} `;
-  // Whatever tool it is passed through, this lists the tests.
-  if (/\s(--collect-only|--listTests|--list-tests)\b/.test(line)) return false;
+  // Whatever tool it is passed through, this lists the tests, or repairs files.
+  if (/\s(--collect-only|--listTests|--list-tests|--fix)(\s|$)/.test(line)) return false;
 
   if (/^(bash|sh|zsh|dash|ash|pwsh|powershell)$/.test(name)) {
     const c = args.findIndex((a) => /^(-[a-z]*c|-command)$/i.test(a));
@@ -215,6 +216,8 @@ function runs(input, depth = 0) {
   }
   if (name === "node" || name === "tsx" || name === "ts-node") {
     if (args.includes("--test")) return !NOT_A_RUN.test(line);
+    // Code given on the line prints a value: `node -p "require('./package.json').version"`.
+    if (args.some((a) => /^(-[pe]+|--print|--eval)$/.test(a))) return false;
     const file = positionals(args, "-r --require --import --loader --env-file")[0];
     return Boolean(file) && isTestScript(file);
   }

@@ -42,6 +42,17 @@ function envOf(node) {
   return env;
 }
 
+/** `defaults.run.shell` of a workflow or job, or null. */
+const defaultShell = (node) => textOf(childOf(childOf(childOf(node, "defaults"), "run"), "shell"));
+
+/** Whether a `permissions:` block leaves nothing to write: true, false, or null when there is none to go by. */
+function readOnly(node) {
+  const p = childOf(node, "permissions");
+  if (!p) return null;
+  if (p.kind === "map") return p.entries.every((e) => /^(read|none)$/.test(textOf(e.value) ?? ""));
+  return textOf(p) === "read-all" ? true : textOf(p) === "write-all" ? false : null;
+}
+
 function stepOf(item) {
   const uses = at(entryOf(item, "uses"));
   const script = scriptOf(entryOf(item, "run"));
@@ -54,7 +65,9 @@ function stepOf(item) {
     run: script.lines.filter((l) => !/^\s*(#.*)?$/.test(l.text)).map((l) => ({ line: l.line, text: l.text.trim() })),
     script,
     continueOnError: alwaysContinues(item),
+    if: textOf(childOf(item, "if")) ?? "",
     never: neverRunsOn(textOf(childOf(item, "if"))),
+    shell: textOf(childOf(item, "shell")),
     with: {},
     withScripts: {},
     env: envOf(item),
@@ -66,7 +79,8 @@ function stepOf(item) {
   return step;
 }
 
-const stepsOf = (node) => (childOf(node, "steps")?.items ?? []).filter((i) => i.kind === "map").map(stepOf);
+/** The steps of a job or action, in order. Those of a `- parallel:` group are steps like any other. */
+const stepsOf = (node, key = "steps") => (childOf(node, key)?.items ?? []).filter((i) => i.kind === "map").flatMap((i) => (childOf(i, "parallel")?.kind === "list" ? stepsOf(i, "parallel") : [stepOf(i)]));
 
 /** `on:` as a map of event name to its settings (null when it has none), with the line it starts on. */
 function triggersOf(root) {
@@ -98,7 +112,7 @@ export function readWorkflow(text) {
   const lines = split(text);
   const { root, error } = parsed(text);
   if (error || root?.kind !== "map") {
-    return { lines, name: null, on: { line: 0, events: new Map() }, env: {}, cancels: false, jobs: [], error: error ?? { line: 0, message: "Not a workflow file (line 1)" } };
+    return { lines, name: null, on: { line: 0, events: new Map() }, env: {}, shell: null, readOnly: null, cancels: false, jobs: [], error: error ?? { line: 0, message: "Not a workflow file (line 1)" } };
   }
   const jobs = (childOf(root, "jobs")?.entries ?? []).map((e) => {
     const uses = at(entryOf(e.value, "uses"));
@@ -109,13 +123,18 @@ export function readWorkflow(text) {
       end: e.value?.end ?? e.line + 1,
       steps: stepsOf(e.value),
       continueOnError: alwaysContinues(e.value),
+      if: textOf(childOf(e.value, "if")) ?? "",
       never: neverRunsOn(textOf(childOf(e.value, "if"))),
+      needs: textsOf(childOf(e.value, "needs")),
+      runsOn: [textOf(childOf(e.value, "runs-on")) ?? "", ...textsOf(childOf(e.value, "runs-on"))].join(" "),
+      shell: defaultShell(e.value),
+      readOnly: readOnly(e.value),
       uses: uses && { line: uses.line, ref: uses.value },
       env: envOf(e.value),
       cancels: cancels(e.value),
     };
   });
-  return { lines, name: textOf(childOf(root, "name")), on: triggersOf(root), env: envOf(root), cancels: cancels(root), jobs, error: null };
+  return { lines, name: textOf(childOf(root, "name")), on: triggersOf(root), env: envOf(root), shell: defaultShell(root), readOnly: readOnly(root), cancels: cancels(root), jobs, error: null };
 }
 
 /** Reads one local action file: its steps when it is a composite action, none otherwise. */
@@ -148,6 +167,9 @@ export function filtersOf(workflow) {
   };
 }
 export const pathFilters = (text) => filtersOf(readWorkflow(text));
+
+/** The `types` a workflow's pull_request_target trigger names, or an empty list when it takes GitHub's defaults. */
+export const entryTypes = (workflow) => textsOf(childOf(workflow.on.events.get("pull_request_target"), "types"));
 
 /** Whether a new push to a pull request starts this workflow: its `types` are GitHub's defaults, or name `synchronize`. */
 export function startsOnPush(workflow) {

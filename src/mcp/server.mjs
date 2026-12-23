@@ -39,7 +39,7 @@ export const TOOLS = [
   {
     name: "check_workflow_files",
     description:
-      "Use after creating or editing a file in .github/workflows, before committing it. Reads the workflow files in a folder as they are on disk and reports hidden test failures, pull_request_target workflows that check out pull request code, third-party actions pinned to a tag, and pull-request runs a newer push does not stop, each with its line and a fix. Offline, no login, under a second.",
+      "Use after creating or editing a file in .github/workflows, before committing it. Reads the workflow files in a folder as they are on disk and reports hidden test failures (results lost in a pipe included), pull_request_target workflows that check out pull request code, third-party actions pinned to a tag, and pull-request runs a newer push does not stop, each with its line and a fix. Offline, no login, under a second.",
     annotations: { title: "Check workflow files", readOnlyHint: true, openWorldHint: false },
     inputSchema: { type: "object", properties: { path: { type: "string", description: "The repository's folder (default: the server's working folder)." } } },
   },

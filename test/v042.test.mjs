@@ -1,0 +1,154 @@
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { gradeCheckup } from "../src/core/grade.mjs";
+import { testStepClassifier } from "../src/core/metrics.mjs";
+import { runsTests } from "../src/core/testcommands.mjs";
+import { checkWorkflow, checkWorkflows, groupChecks, otherCiIn } from "../src/core/workflows.mjs";
+import { checkWorkspace } from "../src/core/workspace.mjs";
+import { parseYaml } from "../src/core/yaml.mjs";
+import { guardLine } from "../src/report/findings.mjs";
+import { NO_TESTS_SEEN, renderWorkspaceMarkdown, workflowAllClear, workspaceFindings } from "../src/report/workspace.mjs";
+
+const W = ".github/workflows";
+const count = (hits, ...kinds) => hits.filter((h) => kinds.includes(h.kind)).length;
+const wf = (steps, { on = "on: pull_request\n", job = "", top = "" } = {}) => `name: t\n${on}${top}jobs:\n  t:\n    runs-on: ubuntu-latest\n${job}    steps:\n${steps}`;
+const run = (script, more = "") => `      - run: |\n${script.split("\n").map((l) => `          ${l}\n`).join("")}${more}`;
+const folder = (files) => {
+  const dir = mkdtempSync(join(tmpdir(), "ci-checkup-"));
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(join(dir, path, ".."), { recursive: true });
+    writeFileSync(join(dir, path), text);
+  }
+  return dir;
+};
+
+test("a test piped into a printer is reported when the shell loses its result, and only then", () => {
+  const piped = (text) => count(checkWorkflow("w.yml", text), "piped");
+  for (const cmd of ["pytest | tee out.log", "make test 2>&1 | tee out.log", "xcodebuild test | xcbeautify", "xcodebuild test | bundle exec xcpretty", "npm test | grep -v warning", "helm unittest chart | tee out.log"]) assert.equal(piped(wf(run(cmd))), 1, cmd);
+  assert.equal(piped(wf(run("pytest | tee out.log", "        shell: bash -e {0}\n"))), 1, "a bash template with no pipefail");
+  const fine = {
+    "shell: bash on the step": wf(run("pytest | tee out.log", "        shell: bash\n")),
+    "shell: bash on the job": wf(run("pytest | tee out.log"), { job: "    defaults:\n      run:\n        shell: bash\n" }),
+    "shell: bash on the workflow": wf(run("pytest | tee out.log"), { top: "defaults:\n  run:\n    shell: bash\n" }),
+    "a template with pipefail": wf(run("pytest | tee out.log", "        shell: bash -eo pipefail {0}\n")),
+    "set -o pipefail": wf(run("set -o pipefail\npytest | tee out.log")),
+    PIPESTATUS: wf(run("pytest | tee out.log\nexit ${PIPESTATUS[0]}")),
+    "the log is searched for a failure": wf(run("mvn test | tee mvn.log\nif grep -q \"BUILD FAILURE\" mvn.log; then exit 1; fi")),
+    "a later step searches the log": wf(run("pytest | tee out.log") + run("grep -q FAILED out.log && exit 1")),
+    PowerShell: wf(run("pytest | tee out.log", "        shell: pwsh\n")),
+    "a Windows runner": wf(run("pytest | tee out.log")).replace("ubuntu-latest", "windows-latest"),
+    "the test comes last in the pipe": wf(run("cat files.txt | xargs pytest")),
+    "a tool that reads the results itself": wf(run("go test ./... | go-junit-report -set-exit-code")),
+    "not a test": wf(run("npm run build | tee out.log")),
+    "a value printed with node": wf(run("V=$(node -p \"require('./package.json').devDependencies['@playwright/test']\" | sed 's/^~//')")),
+  };
+  for (const [why, text] of Object.entries(fine)) assert.equal(piped(text), 0, why);
+});
+
+test("a workflow's own shell does not reach a workflow it calls", () => {
+  const files = [
+    { path: `${W}/a.yml`, text: "on: pull_request\ndefaults:\n  run:\n    shell: bash\njobs:\n  t:\n    uses: ./.github/workflows/t.yml\n" },
+    { path: `${W}/t.yml`, text: "on: workflow_call\njobs:\n  t:\n    runs-on: ubuntu-latest\n    steps:\n      - run: pytest | tee out.log\n" },
+  ];
+  assert.deepEqual(checkWorkflows(files).hits.filter((h) => h.kind === "piped").map((h) => `${h.path}:${h.line}`), [`${W}/t.yml:6`]);
+});
+
+test("a result lost in a pipe is an error with a fix, and costs no grade points until the rubric says so", async () => {
+  const state = await checkWorkspace(folder({ [`${W}/ci.yml`]: wf(run("pytest | tee out.log")) }));
+  const [found] = workspaceFindings(state);
+  assert.equal(found.key, "piped");
+  assert.equal(found.severity, "error");
+  assert.match(found.fix.do, /pipefail/);
+  const summary = { wait: { n: 20, median: 60, p90: 60 }, flaky: { jobs: [], runs: 0 }, workflows: state.workflows };
+  const grade = gradeCheckup(summary);
+  assert.equal(grade.score, 100);
+  assert.match(grade.note, /1 test step whose failure a pipe hides is listed above and cost no points here/);
+});
+
+test("fetching, reporting and repairing are not test runs, whatever the step is called", () => {
+  const step = (name, uses) => wf(`      - name: ${name}\n        uses: ${uses}\n        continue-on-error: true\n`);
+  for (const [name, uses] of [["Download changed-run test results", "actions/download-artifact@v4"], ["Run test report", "dorny/test-reporter@v2"], ["Running the tests cache", "actions/cache@v4"]]) assert.equal(count(checkWorkflow("w.yml", step(name, uses)), "continue-step"), 0, name);
+  assert.equal(count(checkWorkflow("w.yml", step("Run e2e tests", "acme/run-e2e@v1")), "continue-step"), 1);
+  assert.equal(runsTests("pnpm run test:engines --fix"), false);
+  assert.equal(runsTests("make parallelize-tests"), false);
+  assert.equal(runsTests("helm unittest chart"), true);
+  assert.equal(runsTests('./scripts/runtox.sh "py3.12-common"'), true);
+});
+
+test("a job that ships something is not told to be cancelled, nor taken for the check a pull request waits for", () => {
+  const on = "on:\n  push:\n  pull_request:\n";
+  const newer = (text) => count(checkWorkflow("w.yml", text), "no-cancel");
+  assert.equal(newer(wf(run("npm test"), { on })), 1);
+  assert.equal(newer(wf(run("npm test"), { on, job: "    name: Deploy preview\n" })), 0);
+  assert.equal(newer(wf(run("npm test") + run("npm publish --tag pr"), { on })), 0);
+  assert.equal(newer(wf(run("npm test") + run("npm publish --dry-run"), { on })), 1);
+  assert.equal(newer(wf(run("npm test"), { on, job: "    name: Test the release build\n" })), 1);
+  assert.equal(newer(wf(run("npm test"), { on }) + "  publish:\n    if: github.event_name == 'push'\n    runs-on: ubuntu-latest\n    steps:\n      - run: npm publish\n"), 1, "a publish that never runs on a pull request");
+  const dry = "      - name: Publish dry-run\n        run: ./release.sh --dry\n      - name: Publish libraries\n        if: github.event_name == 'push'\n        run: ./release.sh\n";
+  assert.equal(newer(wf(run("npm test") + dry, { on, job: "    name: Publish on npm\n" })), 1, "on a pull request it only rehearses");
+  assert.equal(count(checkWorkflow("w.yml", wf(run("npm test"), { job: "    name: Publish prerelease\n    continue-on-error: true\n" })), "continue-job"), 0);
+});
+
+test("fkirc/skip-duplicate-actions stops an older run only with cancel_others", () => {
+  const w = (more) => checkWorkflow("w.yml", wf(`      - uses: fkirc/skip-duplicate-actions@v5\n${more}      - run: pytest\n`));
+  assert.equal(count(w(""), "no-cancel"), 1);
+  assert.equal(count(w("        with:\n          cancel_others: 'true'\n"), "no-cancel"), 0);
+  assert.equal(count(w("        with:\n          cancel_others: ${{ inputs.c }}\n"), "no-cancel"), 0, "not known, so not said");
+});
+
+test("the $/ form, steps in a parallel group, an anchored key and a pair in brackets are all read", () => {
+  const files = [
+    { path: `${W}/a.yml`, text: "on: pull_request\njobs:\n  t:\n    uses: $/.github/workflows/t.yml\n" },
+    { path: `${W}/t.yml`, text: "on: workflow_call\njobs:\n  t:\n    steps:\n      - uses: $/ci/tests\n" },
+  ];
+  const actions = { "ci/tests": { path: "ci/tests/action.yml", text: "runs:\n  using: composite\n  steps:\n    - run: pytest || true\n      shell: bash\n" } };
+  assert.deepEqual(checkWorkflows(files, { actions }).hits.filter((h) => h.kind === "swallowed").map((h) => h.path), ["ci/tests/action.yml"]);
+  assert.equal(count(checkWorkflow("w.yml", wf("      - parallel:\n          - name: Lint\n            run: eslint .\n          - name: Unit\n            run: npm test || true\n")), "swallowed"), 1);
+  assert.equal(count(checkWorkflow("w.yml", wf("      - &t run: pytest || true\n        name: Unit\n")), "swallowed"), 1);
+  const on = parseYaml('schedule: [cron: "0 17 * * 1-5"]\n').entries[0].value;
+  assert.deepEqual(on.items[0].entries.map((e) => [e.key, e.value.value]), [["cron", "0 17 * * 1-5"]]);
+});
+
+test("pins inside the repository's own actions are found, named by file and line, and not graded yet", async () => {
+  const dir = folder({
+    [`${W}/ci.yml`]: "on: pull_request\njobs:\n  t:\n    steps:\n      - uses: ./.github/actions/setup\n      - run: npm test\n",
+    ".github/actions/setup/action.yml": "runs:\n  using: composite\n  steps:\n    - uses: pnpm/action-setup@v4\n",
+  });
+  const { workflows } = await checkWorkspace(dir);
+  assert.deepEqual(groupChecks(workflows).unpinned.map((h) => `${h.path}:${h.line} ${h.action}@${h.ref}`), [".github/actions/setup/action.yml:4 pnpm/action-setup@v4"]);
+  assert.equal(gradeCheckup({ wait: { n: 20, median: 60, p90: 60 }, flaky: { jobs: [], runs: 0 }, workflows }).score, 100);
+});
+
+test("an all-clear is said only about what there was to check", async () => {
+  const text = async (files) => renderWorkspaceMarkdown(await checkWorkspace(folder(files)));
+  const none = await text({ [`${W}/lint.yml`]: wf(run("eslint .")), "Jenkinsfile": "", ".circleci/config.yml": "" });
+  assert.ok(none.includes(NO_TESTS_SEEN));
+  assert.match(none, /also has CircleCI configuration, which ci-checkup does not read/);
+  assert.match(none, /also has Jenkins configuration/);
+  assert.doesNotMatch(none, /no test failure is hidden|a newer push stops/);
+  const clean = await text({ [`${W}/ci.yml`]: wf(run("npm test"), { top: "concurrency:\n  group: x\n  cancel-in-progress: true\n" }), Jenkinsfile: "" });
+  assert.match(clean, /Nothing found in what was checked: no test failure is hidden and a newer push stops the older run\./);
+  assert.doesNotMatch(clean, /Jenkins|pull_request_target|pinned/, "nothing is said about what is not there");
+  const partly = await checkWorkspace(folder({ [`${W}/ci.yml`]: wf("      - uses: ./.github/actions/gone\n" + run("npm test")) }));
+  assert.deepEqual(workflowAllClear(partly.workflows).clear, ["no test failure is hidden"], "an action that was not read may cancel older runs, so neither is said");
+  assert.equal((await checkWorkspace(folder({ [`${W}/lint.yml`]: wf(run("eslint .")) }))).workflows.testsSeen, false);
+  assert.deepEqual(otherCiIn(["src", ".travis.yml", "bitrise.yml"]), ["Bitrise", "Travis CI"]);
+});
+
+test("a pull_request_target checkout says which guard was seen", () => {
+  const w = (job, top = "") => checkWorkflow("w.yml", wf("      - uses: actions/checkout@v4\n        with:\n          ref: ${{ github.event.pull_request.head.sha }}\n", { on: "on: pull_request_target\n", job, top })).find((h) => h.kind === "pr-target-checkout").guards;
+  assert.deepEqual(w(""), []);
+  assert.deepEqual(w("    if: contains(github.event.pull_request.labels.*.name, 'safe')\n"), ["a label"]);
+  assert.deepEqual(w("    if: github.event.pull_request.head.repo.full_name == github.repository\n", "permissions:\n  contents: read\n"), ["that it comes from this repository", "read-only"]);
+  assert.match(guardLine([]), /can reach the repository's secrets/);
+  assert.equal(guardLine(["a label"]), "This one checks a label first: make sure that is enough.");
+  assert.equal(guardLine(["read-only"]), "Its token can only read.");
+});
+
+test("which steps count towards the wait has not changed", () => {
+  const isTest = testStepClassifier();
+  assert.equal(isTest("Run tests"), true);
+});

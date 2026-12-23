@@ -10,6 +10,7 @@ import { GLYPHS, pathFigure } from "./figure.mjs";
 import { findings } from "./findings.mjs";
 import { fixAllPrompt } from "./fixes.mjs";
 import { standing } from "./standing.mjs";
+import { allClearSentence, workflowAllClear } from "./workspace.mjs";
 
 /**
  * The slowest path's segments, in the order they happen, in the site's inks: ember for time spent waiting (held), ink
@@ -59,6 +60,7 @@ const CHECK_LABEL = {
   "continue-step": "Passes when tests fail",
   "continue-job": "Run passes when job fails",
   swallowed: "Test failure swallowed",
+  piped: "Failure lost in a pipe",
   "pr-target-checkout": "Checks out pull request code",
   unpinned: "Pinned to a tag",
 };
@@ -511,7 +513,8 @@ export function renderHtml(summary, { generatedAt = new Date().toISOString(), ca
         .join("")}</tbody></table></div><p class="note">${sup.runs} in all, ${integer(sup.minutes)} runner minutes of job time.</p>`
     : "";
 
-  const allChecks = [...checks.falseGreen, ...checks.prTarget, ...checks.unpinned];
+  const allChecks = [...checks.falseGreen, ...checks.piped, ...checks.prTarget, ...checks.unpinned];
+  const { clear, notes: notSeen } = w?.checked ? workflowAllClear(w) : { clear: [], notes: [] };
   const workflowsBody = w
     ? `<p class="lede">${
         w.checked ? `${w.total > w.files ? `The first ${w.files} of ${w.total} workflow files` : `${w.files} workflow ${w.files === 1 ? "file" : "files"}`} read at <code>${e(short(w.sha))}</code> on the default branch, each hit linked to its line.` : `Not checked: ${e(w.reason)}.`
@@ -521,14 +524,16 @@ export function renderHtml(summary, { generatedAt = new Date().toISOString(), ca
             ? `<div class="scroll"><table class="hits"><thead><tr><th>Check</th><th>File and line</th><th>What it says</th></tr></thead><tbody>${allChecks.slice(0, 15).map(checkRow).join("")}</tbody></table></div>${
                 allChecks.length > 15 ? `<details class="more"><summary>Show all ${allChecks.length}</summary><div class="scroll"><table class="hits"><tbody>${allChecks.slice(15).map(checkRow).join("")}</tbody></table></div></details>` : ""
               }${checks.falseGreen.length ? `<p class="quote">GitHub, on <code>continue-on-error</code>: &ldquo;${e(DOCS.continueStep.quote)}&rdquo; <a href="${DOCS.continueStep.url}">Source</a></p>` : ""}${
+                checks.piped.length ? `<p class="quote">GitHub, on pipes: &ldquo;${md(DOCS.pipe.quote)}&rdquo; <a href="${DOCS.pipe.url}">Source</a></p>` : ""
+              }${
                 checks.prTarget.length ? `<p class="quote">GitHub, on <code>pull_request_target</code>: &ldquo;${e(DOCS.prTarget.quote)}&rdquo; <a href="${DOCS.prTarget.url}">Source</a></p>` : ""
               }${checks.unpinned.length ? `<p class="quote">GitHub, on pinning: &ldquo;${e(DOCS.pinning.quote)}&rdquo; <a href="${DOCS.pinning.url}">Source</a></p>` : ""}${
                 w.lockfile ? `<p class="note">Pins are recorded in <code>.github/workflows/${LOCKFILE}</code>, so tags are not counted.</p>` : ""
               }`
-            : `<p class="note" style="margin:0">None found in the ${w.unread?.length ? "files that could be read" : `${w.files} ${w.files === 1 ? "file" : "files"} read`}: no test command on a pull-request workflow that reports success when it fails, no <code>pull_request_target</code> workflow checking out pull-request code, and no third-party action pinned to a tag${w.lockfile ? " (pins are recorded in the lockfile)" : ""}.</p>`
+            : `<p class="note" style="margin:0">${e(allClearSentence(clear))}</p>`
           : ""
       }${
-        w.checked ? `<p class="note">What these checks read: the steps of workflows that run on pull requests or the merge queue, by their commands. A workflow or action of this repository that they call is read with them; one from another repository is not.</p>${checks.byDesign.length ? `<p class="note">Not counted, because the file says ${checks.byDesign.length === 1 ? "it is" : "they are"} not meant to block: ${checks.byDesign.slice(0, 6).map((h) => link(h.url, `<code>${e(h.path.split("/").pop())}:${h.line}</code>`)).join(", ")}${checks.byDesign.length > 6 ? ` and ${checks.byDesign.length - 6} more` : ""}.</p>` : ""}${w.unread?.length ? `<p class="note">Could not be read, so nothing is known about ${w.unread.length === 1 ? "it" : "them"}: ${w.unread.map((u) => `<code>${e(u.path.split("/").pop())}:${u.line}</code>`).join(", ")}.</p>` : ""}` : ""
+        w.checked ? `${notSeen.map((n) => `<p class="note">${e(n)}</p>`).join("")}<p class="note">What these checks read: the steps of workflows that run on pull requests or the merge queue, by their commands. A workflow or action of this repository that they call is read with them; one from another repository is not.</p>${checks.byDesign.length ? `<p class="note">Not counted, because the file says ${checks.byDesign.length === 1 ? "it is" : "they are"} not meant to block: ${checks.byDesign.slice(0, 6).map((h) => link(h.url, `<code>${e(h.path.split("/").pop())}:${h.line}</code>`)).join(", ")}${checks.byDesign.length > 6 ? ` and ${checks.byDesign.length - 6} more` : ""}.</p>` : ""}${w.unread?.length ? `<p class="note">Could not be read, so nothing is known about ${w.unread.length === 1 ? "it" : "them"}: ${w.unread.map((u) => `<code>${e(u.path.split("/").pop())}:${u.line}</code>`).join(", ")}.</p>` : ""}` : ""
       }`
     : "";
 

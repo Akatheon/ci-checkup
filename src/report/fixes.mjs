@@ -25,6 +25,10 @@ const FIXES = {
     do: "Let a red test turn the check red, or say in the job's name that it is advisory.",
     prompt: `Test failures are hidden at ${list(c.falseGreen.map(at))}. At each place remove \`continue-on-error: true\`, or the \`|| true\` after the test command, so a failing test fails the job. If a later step reads the test's results to report on them, keep that step and fail the job after it. If a suite is not meant to block, leave it as it is, in a job of its own with "advisory" in the job's name, so nobody takes its green for a pass. Then run the tests once: a failure that was hidden may show up, so tell me what it is before you change any test.`,
   }),
+  piped: (s, c) => ({
+    do: "Add `set -o pipefail` before the command, or set `shell: bash` on the step.",
+    prompt: `A test command is piped into another one at ${list(c.piped.map(at))}, and GitHub's default shell gives the step the last command's result, so a failing test passes. At each place add \`set -o pipefail\` as the script's first line, or set \`shell: bash\` on the step, which turns pipefail on. Change nothing else. Then run the tests once: a failure that was hidden may show up, so tell me what it is before you change any test.`,
+  }),
   prtarget: (s, c) => ({
     do: "Test pull request code with the pull_request trigger, which gets no secrets.",
     prompt: `A pull_request_target workflow checks out the pull request's own code at ${list(c.prTarget.map(at))}, so untrusted code can run beside this repository's secrets. Move the build and test work to a workflow on \`pull_request\` with \`permissions: contents: read\`. Keep only the part that needs write access (a comment, a label) in the privileged workflow, and never check out or run the pull request's code there.`,
@@ -124,7 +128,7 @@ export const FIX_KEYS = Object.keys(FIXES);
 export function fixAllPrompt(summary, found, { max = 6 } = {}) {
   const items = found.filter((f) => f.fix).slice(0, max);
   if (!items.length) return null;
-  const files = items.some((f) => ["falsegreen", "prtarget", "unpinned", "superseded", "untested", "selector"].includes(f.key));
+  const files = items.some((f) => ["falsegreen", "piped", "prtarget", "unpinned", "superseded", "untested", "selector"].includes(f.key));
   return [
     `Fix the CI of ${safeName(summary.repo.name)}. A read-only checkup (npx ci-checkup) measured these, worst first. Take them one at a time.`,
     "",
