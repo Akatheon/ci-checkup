@@ -13,12 +13,22 @@ const monthYear = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-U
 /** Sharpest first: a check that lies, then an answer that cannot be trusted, then time spent for nothing, then the wait. */
 export const ORDER = ["falsegreen", "piped", "prtarget", "untested", "selector", "flaky", "superseded", "failures", "removed", "tail", "tests", "machines", "nontest", "skips", "macos", "unpinned", "play16k", "reruns"];
 
-/** What a pull_request_target job was seen to check first, or what such a workflow can reach when nothing was seen. */
-export function guardLine(guards) {
-  const checks = guards.filter((g) => g !== "read-only");
-  const first = checks.length ? `This one checks ${checks.length > 1 ? `${checks.slice(0, -1).join(", ")} and ${checks.at(-1)}` : checks[0]} first: make sure that is enough.` : "";
-  const token = guards.includes("read-only") ? "Its token can only read." : checks.length ? "" : "These workflows can reach the repository's secrets and write access.";
-  return [first, token].filter(Boolean).join(" ");
+const guardsOf = (h) => (h.guards ?? []).filter((g) => g !== "read-only");
+const isAre = (n) => (n === 1 ? "is" : "are");
+
+/**
+ * What the pull_request_target jobs were seen to check first. Such a job gets the repository's secrets whatever its
+ * token may do (GitHub's docs, "Securely using pull_request_target"), so a read-only token is said and clears nothing,
+ * and a job that checks nothing is never hidden behind one that does.
+ */
+export function guardLine(hits) {
+  const open = hits.filter((h) => !guardsOf(h).length);
+  const readOnly = hits.every((h) => (h.guards ?? []).includes("read-only"));
+  const reach = readOnly ? "the repository's secrets, though the token can only read" : "the repository's secrets and write access";
+  if (open.length) return `${hits.length === 1 ? "This workflow" : open.length === hits.length ? "These workflows" : `${open.length} of these ${hits.length} ${isAre(open.length)} seen to check nothing first, and`} can reach ${reach}.`;
+  const seen = [...new Set(hits.flatMap(guardsOf))];
+  const list = seen.length > 1 ? `${seen.slice(0, -1).join(", ")} and ${seen.at(-1)}` : seen[0];
+  return `${hits.length === 1 ? "It checks" : "Each checks something first:"} ${list}${hits.length === 1 ? " first" : ""}. Make sure that is enough, because the job can reach ${reach}.`;
 }
 
 /**
@@ -63,13 +73,14 @@ export function findings(summary) {
     });
   }
   if (checks.prTarget.length) {
-    const h = checks.prTarget[0];
+    // The place that checks the least leads.
+    const h = [...checks.prTarget].sort((x, y) => guardsOf(x).length - guardsOf(y).length)[0];
     out.push({
       key: "prtarget",
       tone: "broken",
       label: "Untrusted code",
       title: "A pull_request_target workflow checks out the pull request's own code",
-      detail: `${where(h)}. GitHub's docs: "${DOCS.prTarget.quote}" ${guardLine(h.guards ?? [])}`,
+      detail: `${where(h)}. GitHub's docs: "${DOCS.prTarget.quote}" ${guardLine(checks.prTarget)}`,
       url: h.url,
       link: "Open that line",
     });

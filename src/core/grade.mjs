@@ -84,6 +84,8 @@ export function gradeCheckup(summary) {
     // repository's own actions.
     const actions = new Set(g.unpinned.filter((h) => !h.inAction).map((h) => h.action)).size;
     if (g.piped.length) aside.push(`${g.piped.length} test ${g.piped.length === 1 ? "step" : "steps"} whose failure a pipe hides ${g.piped.length === 1 ? "is" : "are"} listed above and cost no points here.`);
+    const inside = new Set(g.unpinned.filter((h) => h.inAction).map((h) => h.action)).size;
+    if (inside) aside.push(`${inside} ${inside === 1 ? "action" : "actions"} pinned to a tag inside the repository's own actions ${inside === 1 ? "is" : "are"} listed above and cost no points here.`);
     if (actions) take("Workflows", actions >= 10 ? 10 : 5, `${actions} third-party ${actions === 1 ? "action is" : "actions are"} pinned to a tag, not a commit`);
   }
 

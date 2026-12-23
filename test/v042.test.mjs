@@ -119,7 +119,9 @@ test("pins inside the repository's own actions are found, named by file and line
   });
   const { workflows } = await checkWorkspace(dir);
   assert.deepEqual(groupChecks(workflows).unpinned.map((h) => `${h.path}:${h.line} ${h.action}@${h.ref}`), [".github/actions/setup/action.yml:4 pnpm/action-setup@v4"]);
-  assert.equal(gradeCheckup({ wait: { n: 20, median: 60, p90: 60 }, flaky: { jobs: [], runs: 0 }, workflows }).score, 100);
+  const grade = gradeCheckup({ wait: { n: 20, median: 60, p90: 60 }, flaky: { jobs: [], runs: 0 }, workflows });
+  assert.equal(grade.score, 100);
+  assert.match(grade.note, /1 action pinned to a tag inside the repository's own actions is listed above and cost no points here/);
 });
 
 test("an all-clear is said only about what there was to check", async () => {
@@ -143,9 +145,12 @@ test("a pull_request_target checkout says which guard was seen", () => {
   assert.deepEqual(w(""), []);
   assert.deepEqual(w("    if: contains(github.event.pull_request.labels.*.name, 'safe')\n"), ["a label"]);
   assert.deepEqual(w("    if: github.event.pull_request.head.repo.full_name == github.repository\n", "permissions:\n  contents: read\n"), ["that it comes from this repository", "read-only"]);
-  assert.match(guardLine([]), /can reach the repository's secrets/);
-  assert.equal(guardLine(["a label"]), "This one checks a label first: make sure that is enough.");
-  assert.equal(guardLine(["read-only"]), "Its token can only read.");
+  const hits = (...guards) => guards.map((g) => ({ guards: g }));
+  assert.equal(guardLine(hits([])), "This workflow can reach the repository's secrets and write access.");
+  assert.equal(guardLine(hits(["a label"])), "It checks a label first. Make sure that is enough, because the job can reach the repository's secrets and write access.");
+  assert.equal(guardLine(hits(["read-only"])), "This workflow can reach the repository's secrets, though the token can only read.", "a read-only token does not keep secrets away");
+  assert.match(guardLine(hits(["a label"], [])), /^1 of these 2 is seen to check nothing first, and can reach the repository's secrets and write access/, "an unguarded place is not hidden by a guarded one");
+  assert.match(guardLine(hits([], [])), /^These workflows can reach/);
 });
 
 test("which steps count towards the wait has not changed", () => {
