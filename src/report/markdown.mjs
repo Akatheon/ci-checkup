@@ -1,4 +1,4 @@
-import { KIT, OFFER, nextStep } from "../config.mjs";
+import { KIT, OFFER, STACKS, nextStep } from "../config.mjs";
 import { day, dollars, duration, integer, percent } from "../core/format.mjs";
 import { gradeCheckup } from "../core/grade.mjs";
 import { closingLine } from "../core/metrics.mjs";
@@ -8,8 +8,8 @@ import { findings } from "./findings.mjs";
 import { SEGMENTS } from "./html.mjs";
 import { byDesignLine, workflowAllClear } from "./workspace.mjs";
 
-/** The report in a few lines, for a terminal, an agent's answer or a pull-request comment. */
-export function renderMarkdown(summary) {
+/** The report in a few lines, for a terminal, an agent's answer or a job summary (`medium`, for the link's tag). */
+export function renderMarkdown(summary, { medium = "summary" } = {}) {
   const s = summary;
   const total = Object.values(s.path).reduce((a, b) => a + b, 0);
   const lines = [];
@@ -85,9 +85,10 @@ export function renderMarkdown(summary) {
   }
   lines.push(`**${closingLine(s)}**`);
   lines.push("");
-  lines.push(`Next: Akatheon Turbo in shadow mode, one line in your test job. ${nextStep(s.repo.private)}`);
+  lines.push(`Next: Akatheon Turbo in shadow mode, one line in your test job. ${nextStep(s.repo.private, { medium })}`);
   lines.push("");
   lines.push(`- ${s.repo.private ? OFFER.private : OFFER.public}`);
+  lines.push(`- ${STACKS}`);
   lines.push(`- ${OFFER.guarantees} Terms: ${OFFER.terms}`);
   lines.push("");
   lines.push(`Questions about this checkup: the Akatheon Turbo Discord, ${KIT.discord}`);

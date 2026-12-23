@@ -77,12 +77,43 @@ jobs:
 `;
 
 /**
- * The next step after a report: different for public and private repositories, and never a forecast. `withLink` adds
+ * A link to the site, tagged so visits from a checkup can be told from the rest: which output it was in (`medium`: the
+ * report, a terminal, an agent's answer), where in it, and this version. Never the repository's name, its grade or
+ * anything measured. The README says so.
+ */
+export function siteLink(address, medium, place = "") {
+  const url = new URL(address);
+  url.searchParams.set("utm_source", "ci-checkup");
+  url.searchParams.set("utm_medium", medium);
+  url.searchParams.set("utm_campaign", "checkup");
+  url.searchParams.set("utm_term", [place, KIT.version].filter(Boolean).join("-"));
+  return url;
+}
+
+/** Where to start: the site sends a private repository to sign-up and a public one to the set-up prompt. */
+export function startLink(isPrivate, medium, place = "start") {
+  const url = siteLink(KIT.start, medium, place);
+  url.searchParams.set("utm_content", isPrivate ? "private" : "public");
+  return url.href;
+}
+
+/** What a person can set up alone today, said beside every offer, so nobody signs up for a stack that needs our help. */
+export const STACKS = "Works today with pytest, Vitest and Jest on GitHub Actions; for another stack, we set it up with you.";
+
+/** What the person pastes into their coding agent to add Turbo, as turbo.akatheon.com gives it: no visit needed. */
+export const SETUP_PROMPT = [
+  "Set up Akatheon Turbo in this repository. It is a GitHub Action that runs only the tests a pull request can affect.",
+  `Read ${KIT.site}/.well-known/agent-skills/turbo/SKILL.md and follow it step by step.`,
+  "Start in shadow mode, so every test still runs. Ask me before you commit, push or save anything.",
+].join("\n");
+
+/**
+ * The next step after a report: different for public and private repositories, and never a forecast. `medium` adds
  * the start page's address, for text with no button beside it (a terminal, an agent's answer).
  */
-export function nextStep(isPrivate, { withLink = true } = {}) {
-  const where = withLink ? ` (${KIT.start})` : "";
+export function nextStep(isPrivate, { medium = null } = {}) {
+  const where = medium ? ` (${startLink(isPrivate, medium)})` : "";
   return isPrivate
-    ? `Run Turbo in shadow mode for ${KIT.shadowDays} days with a trial key${where}. Every test still runs; each job's summary shows what would have been skipped and whether skipping it would have missed a failure.`
+    ? `Run Turbo in shadow mode for ${KIT.shadowDays} days with a free key${where}. Every test still runs; each job's summary shows what would have been skipped and whether skipping it would have missed a failure.`
     : `Add Turbo to your test job in shadow mode: public repositories need no key${where}. Every test still runs; each job's summary shows what would have been skipped and whether skipping it would have missed a failure.`;
 }

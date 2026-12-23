@@ -40,7 +40,7 @@ export async function run(env = process.env, { measure = measureRepository } = {
   mkdirSync(folder, { recursive: true });
   writeFileSync(join(folder, "card.svg"), renderCard(summary, { embedFonts: true }));
   writeFileSync(join(folder, "report.html"), renderHtml(summary, { cardFile: "card.svg" }));
-  say(renderMarkdown(summary));
+  say(renderMarkdown(summary, { medium: "action" }));
   const { grade } = summary;
   set("grade", grade.graded ? grade.letter : "");
   set("score", grade.graded ? grade.score : "");

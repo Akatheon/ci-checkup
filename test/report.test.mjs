@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { findings } from "../src/report/findings.mjs";
-import { offerUrl, renderHtml } from "../src/report/html.mjs";
+import { SETUP_PROMPT, nextStep, startLink } from "../src/config.mjs";
+import { renderHtml } from "../src/report/html.mjs";
 
 // A summary shaped like `summarize`'s output, for wording only. No figure here is a measurement.
 function summary(overrides = {}) {
@@ -38,12 +39,17 @@ test("no finding forecasts a saving", () => {
 });
 
 test("the button goes to the start page, tagged by visibility, with no repository name", () => {
-  const url = new URL(offerUrl(true));
+  const url = new URL(startLink(true, "report", "offer"));
   assert.equal(url.origin + url.pathname, "https://turbo.akatheon.com/start");
   assert.equal(url.searchParams.get("utm_source"), "ci-checkup");
   assert.equal(url.searchParams.get("utm_content"), "private");
-  assert.equal(new URL(offerUrl(false)).searchParams.get("utm_content"), "public");
+  assert.equal(new URL(startLink(false, "report")).searchParams.get("utm_content"), "public");
+  assert.match(url.searchParams.get("utm_term"), /^offer-\d+\.\d+\.\d+$/);
   const html = renderHtml(summary());
+  for (const [, address] of html.matchAll(/href="(https:\/\/turbo\.akatheon\.com[^"]*)"/g)) assert.ok(/\/(terms|pricing)$/.test(address) || address.includes("utm_source=ci-checkup"), `${address} is not tagged`);
+  assert.ok(html.includes('data-copy="setup-prompt"') && html.includes(SETUP_PROMPT.split("\n")[2]), "the set-up prompt is in the report itself");
+  assert.doesNotMatch(nextStep(true), /https?:/);
+  assert.match(nextStep(true, { medium: "agent" }), /utm_medium=agent/);
   assert.ok(!/utm_[a-z]+=[^"&]*o%2Fr|o\/r&/.test(html), "the repository's name never goes into the link");
 });
 

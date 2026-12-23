@@ -81,7 +81,7 @@ async function main() {
       if (person) {
         const { renderTerminal } = await import("../src/cli/terminal.mjs");
         process.stdout.write(renderTerminal(summary, { color: !process.env.NO_COLOR, width: process.stdout.columns ?? 88 }) + "\n");
-      } else process.stdout.write(renderMarkdown(summary) + "\n\n");
+      } else process.stdout.write(renderMarkdown(summary, { medium: "agent" }) + "\n\n");
       process.stdout.write(`Report: ${path} (${requests.requests} GitHub requests; ${requests.remaining ?? "?"} left this hour)\n`);
       process.stdout.write(`Share card: ${cardFile}\n`);
       if (shouldOpen({ noOpen: values["no-open"] })) openInBrowser(path);

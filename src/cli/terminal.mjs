@@ -1,4 +1,4 @@
-import { OFFER, nextStep } from "../config.mjs";
+import { OFFER, STACKS, nextStep, startLink } from "../config.mjs";
 import { duration, integer, percent } from "../core/format.mjs";
 import { closingLine } from "../core/metrics.mjs";
 import { compareLine } from "../report/compare.mjs";
@@ -69,7 +69,7 @@ export function renderTerminal(summary, { color = true, width = 88 } = {}) {
   if (s.workflows?.checked) for (const note of workflowAllClear(s.workflows).notes) out.push(`  ${dim(wrap(note, w - 2, "  "))}`, "");
   if (grade.graded && grade.next) out.push(`  ${bold(`To reach ${grade.next.letter}:`)} ${wrap(grade.next.clear.map((d) => `${d.why} (+${d.points})`).join("; "), w - 16, "    ")}`, "");
   out.push(`  ${wrap(closingLine(s), w - 2, "  ")}`, "");
-  out.push(`  ${bold("Next:")} ${wrap(nextStep(s.repo.private), w - 8, "  ")}`, `  ${dim(wrap(s.repo.private ? OFFER.private : OFFER.public, w - 2, "  "))}`, "");
+  out.push(`  ${bold("Next:")} ${wrap(nextStep(s.repo.private), w - 8, "  ")}`, `  ${startLink(s.repo.private, "terminal")}`, `  ${dim(wrap(s.repo.private ? OFFER.private : OFFER.public, w - 2, "  "))}`, `  ${dim(wrap(STACKS, w - 2, "  "))}`, "");
   if (s.noLogin) out.push(`  ${yellow(s.tokenRefused ? "GitHub refused your token (401)" : "No GitHub login found")}, so this read only ${integer(s.window.runsRead)} runs. For the full checkup: gh auth login`, "");
   return out.join("\n");
 }

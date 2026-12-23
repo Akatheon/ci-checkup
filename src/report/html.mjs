@@ -1,4 +1,4 @@
-import { AGENT_RULE, KIT, OFFER, nextStep, weeklyWorkflow } from "../config.mjs";
+import { AGENT_RULE, KIT, OFFER, SETUP_PROMPT, STACKS, nextStep, siteLink, startLink, weeklyWorkflow } from "../config.mjs";
 import { day, dollars, duration, escapeHtml as e, integer, percent, short } from "../core/format.mjs";
 import { gradeCheckup } from "../core/grade.mjs";
 import { closingLine } from "../core/metrics.mjs";
@@ -198,16 +198,6 @@ function shareLinks(summary, grade) {
   return `<p class="links"><a class="btn btn-primary" href="${e(x)}">Post on X</a><a class="btn btn-glass" href="${e(linkedin)}">Post on LinkedIn</a></p>`;
 }
 
-/** Where the report's button goes: the site's start page, tagged so the site can count checkups that led there. */
-export function offerUrl(isPrivate, medium = "report") {
-  const url = new URL(KIT.start);
-  url.searchParams.set("utm_source", "ci-checkup");
-  url.searchParams.set("utm_medium", medium);
-  url.searchParams.set("utm_campaign", "checkup");
-  url.searchParams.set("utm_content", isPrivate ? "private" : "public");
-  return url.href;
-}
-
 const CSS = `
 .wrap{max-width:1600px;margin:0 auto;padding:0 80px}
 .page{position:relative}
@@ -275,7 +265,7 @@ a.stat:hover b{text-decoration:underline;text-decoration-thickness:1px;text-unde
 .row{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin:12px 0 0}
 .copy{display:none;cursor:pointer}
 .js .copy{display:inline-flex}
-button.btn{border:0;font-family:var(--sans)}
+button.btn{font-family:var(--sans)}button.btn-primary{border:0}
 .mini{align-items:center;height:34px;padding:0 14px;border:1px solid rgb(12 125 102/.45);border-radius:999px;background:rgb(12 125 102/.07);color:var(--verified);font:500 13.5px/1 var(--sans)}
 .mini:hover{background:rgb(12 125 102/.14);color:var(--ink)}
 details.prompt{margin:0;min-width:0}
@@ -576,17 +566,20 @@ export function renderHtml(summary, { generatedAt = new Date().toISOString(), ca
   const keepHtml = `<section class="block" id="keep" aria-labelledby="keep-h"><h2 id="keep-h">Keep it this way</h2><div class="pair"><div class="panel"><h3>Let your agent watch the workflow files</h3><p class="note">Add this line to AGENTS.md or CLAUDE.md. The check is offline and takes under a second.</p>${rule.body}<p class="row">${rule.button("mini", "Copy the line")}</p></div><div class="panel"><h3>Get this report every Monday</h3><p class="note">One read-only workflow: the grade in the job summary, the report as an artifact. On a pull request that edits a workflow it checks the files.</p>${weekly.body}<p class="row">${weekly.button("mini", "Copy the workflow")}</p></div></div></section>`;
 
   const testsHold = (s.testShare ?? 0) >= 0.15;
+  const setup = copyBlock("setup-prompt", SETUP_PROMPT, { summary: "Read the prompt" });
   const offerHtml = `<aside class="offer" id="turbo" aria-labelledby="offer-h">
     <div class="grid-bg" aria-hidden="true"></div>
     <div class="in">
      <p class="kicker"><span class="bolt"></span>Akatheon Turbo</p>
      <h2 id="offer-h">${testsHold ? `Skip the tests a change cannot reach. <span class="lit">Keep the proof.</span>` : `Fix the wait first. <span class="lit">Then keep proof of every run.</span>`}</h2>
-     <p class="measured"><strong>${e(closingLine(s))}</strong> ${e(nextStep(priv, { withLink: false }))}</p>
+     <p class="measured"><strong>${e(closingLine(s))}</strong> ${e(nextStep(priv))}</p>
      <ul class="lines"><li>${e(priv ? OFFER.private : OFFER.public)}</li><li>${e(OFFER.guarantees)} <a href="${e(OFFER.terms)}">Terms</a></li></ul>
      <div class="cta">
-      <a class="btn btn-primary" href="${e(offerUrl(priv))}">${priv ? `Start the free ${KIT.shadowDays}-day shadow audit` : "Add Turbo in shadow mode, free"}${ARROW}</a>
-      <a class="btn btn-glass" href="${e(KIT.site)}">How Akatheon Turbo works${ARROW}</a>
+      <a class="btn btn-primary" href="${e(startLink(priv, "report", "offer"))}">${priv ? "Get your free key" : "Add Turbo in shadow mode, free"}${ARROW}</a>
+      ${setup.button("btn btn-glass", "Copy the setup prompt")}
      </div>
+     <p class="note">The prompt goes into Claude Code, Codex or Cursor: your agent writes the workflow and asks before it changes anything.${priv ? " It tells you where your key goes, and never needs to see it." : ""} ${e(STACKS)}</p>
+     ${setup.body}
      <div class="terms"><span class="chip ok">One line in your test job</span><span class="chip ok">One signed receipt per CI job</span><span class="chip">Every test still runs in shadow mode</span></div>
     </div>
    </aside>`;
@@ -619,7 +612,7 @@ ${CSS}
 </style>
 </head>
 <body>
-${brandBar({ site: e(KIT.site), tag: "CI checkup", right: "Read-only, measured from GitHub's own run records" })}
+${brandBar({ site: e(siteLink(KIT.site, "report", "logo").href), tag: "CI checkup", right: "Read-only, measured from GitHub's own run records" })}
 <div class="page">
  <div class="grid-bg top-grid" aria-hidden="true"></div>
  <div class="wrap layout">
@@ -686,7 +679,7 @@ ${brandBar({ site: e(KIT.site), tag: "CI checkup", right: "Read-only, measured f
   <div class="strip">
    ${logo({ ink: "#13122a", height: 26, id: "au-foot" })}
    <p>Made with ${e(KIT.package)} ${e(KIT.version)} on ${day(generatedAt)}. This file stays on your machine unless you share it. Run your own: npx ci-checkup</p>
-   <span class="links"><a href="${e(KIT.discord)}">Ask in Discord</a><a href="https://github.com/${e(KIT.repository)}">Star it on GitHub</a><a href="${e(KIT.site)}">turbo.akatheon.com</a></span>
+   <span class="links"><a href="${e(KIT.discord)}">Ask in Discord</a><a href="https://github.com/${e(KIT.repository)}">Star it on GitHub</a><a href="${e(startLink(priv, "report", "footer"))}">Start with Turbo</a></span>
   </div>
  </div>
 </footer>

@@ -1,4 +1,4 @@
-import { AGENT_RULE, KIT, OFFER, nextStep } from "../config.mjs";
+import { AGENT_RULE, KIT, OFFER, SETUP_PROMPT, nextStep, startLink } from "../config.mjs";
 import { closingLine } from "../core/metrics.mjs";
 import { compareLine } from "./compare.mjs";
 import { findings } from "./findings.mjs";
@@ -18,6 +18,6 @@ export function checkupJson(summary) {
     fixAllPrompt: fixAllPrompt(summary, found),
     keepItThisWay: AGENT_RULE,
     closingLine: closingLine(summary),
-    nextStep: { text: nextStep(summary.repo.private), offer: summary.repo.private ? OFFER.private : OFFER.public, url: KIT.start },
+    nextStep: { text: nextStep(summary.repo.private), prompt: SETUP_PROMPT, offer: summary.repo.private ? OFFER.private : OFFER.public, url: startLink(summary.repo.private, "json") },
   };
 }

@@ -1,10 +1,9 @@
-import { KIT, nextStep } from "../config.mjs";
+import { KIT, nextStep, siteLink, startLink } from "../config.mjs";
 import { day, dollars, duration, escapeHtml as e, integer, percent } from "../core/format.mjs";
 import { billedMinutes, closingLine, summarize, testStepClassifier } from "../core/metrics.mjs";
 import { LIST_PRICE_CHECKED, LIST_PRICE_SOURCE, runnerPrice } from "../core/pricing.mjs";
 import { sum } from "../core/stats.mjs";
 import { ARROW, baseCss, brandBar } from "../report/brand.mjs";
-import { offerUrl } from "../report/html.mjs";
 
 /**
  * A one-page CI bill: the window's runner minutes by event, workflow and runner, dollars at GitHub's list price
@@ -107,7 +106,7 @@ export function renderBillHtml(b, { generatedAt = new Date().toISOString() } = {
 ${baseCss()}
 ${BILL_CSS}
 </style></head><body>
-${brandBar({ site: e(KIT.site), tag: "CI bill", right: "Read-only, measured from GitHub's own run records" })}
+${brandBar({ site: e(siteLink(KIT.site, "bill", "logo").href), tag: "CI bill", right: "Read-only, measured from GitHub's own run records" })}
 <main class="wrap">
 <p class="kicker"><span class="bolt"></span>CI bill by Akatheon Turbo</p>
 <h1>CI bill: ${e(b.repo.name)}</h1>
@@ -124,7 +123,7 @@ ${brandBar({ site: e(KIT.site), tag: "CI bill", right: "Read-only, measured from
  <div class="panel wf"><h2>By workflow</h2><table>${head.replace("%s", "Workflow")}<tbody>${rows(top(b.byWorkflow, 8, "Other workflows"))}</tbody></table>
 <p class="note">Re-runs: ${integer(b.rerunMinutes)} minutes in attempts after the first.${b.rate ? ` Pull-request wait at your rate of ${dollars(b.rate)} an hour: ${dollars(b.pr.engineerCost)}.` : ""}</p></div>
 </section>
-<section class="close"><p class="kicker"><span class="bolt"></span>Proof on your own commits</p><p><strong>${e(b.closing)}</strong> ${e(nextStep(b.repo.private, { withLink: false }))}</p><p class="cta"><a class="btn btn-primary" href="${e(offerUrl(b.repo.private, "bill"))}">${b.repo.private ? `Start the free ${KIT.shadowDays}-day shadow audit` : "Add Turbo in shadow mode, free"}${ARROW}</a></p></section>
+<section class="close"><p class="kicker"><span class="bolt"></span>Proof on your own commits</p><p><strong>${e(b.closing)}</strong> ${e(nextStep(b.repo.private))}</p><p class="cta"><a class="btn btn-primary" href="${e(startLink(b.repo.private, "bill", "offer"))}">${b.repo.private ? "Get your free key" : "Add Turbo in shadow mode, free"}${ARROW}</a></p></section>
 <p class="note">Billed minutes round each job up to a whole minute, as GitHub bills them. Dollars use GitHub's list price for standard hosted runners (${e(LIST_PRICE_CHECKED)}, <a href="${LIST_PRICE_SOURCE}">source</a>); a contract may differ. Self-hosted runners are not billed by GitHub and are not counted. Made with the ${e(KIT.name)} ${e(KIT.version)} on ${day(generatedAt)}; this file stays on your machine unless you share it. Questions: <a href="${e(KIT.discord)}">the Akatheon Turbo Discord</a>.</p>
 </main></body></html>
 `;

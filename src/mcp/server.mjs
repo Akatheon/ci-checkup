@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { createInterface } from "node:readline";
-import { KIT, nextStep } from "../config.mjs";
+import { KIT, nextStep, siteLink } from "../config.mjs";
 import { censusFromFiles, diffCensus, renderDiffMarkdown } from "../census/census.mjs";
 import { percent } from "../core/format.mjs";
 import { closingLine } from "../core/metrics.mjs";
@@ -90,7 +90,7 @@ export async function callTool(name, args = {}) {
     case "ci_wait_report":
     case "ci_checkup": {
       const { summary } = await measureRepository(args.repository, { days: args.days, maxRuns: args.runs, testSteps: args.test_steps, checks: true, prs: args.prs ?? 100 });
-      return text(renderMarkdown(summary));
+      return text(renderMarkdown(summary, { medium: "mcp" }));
     }
     case "test_census_diff": {
       const diff = diffCensus(censusFromFiles(args.base_reports ?? []), censusFromFiles(args.head_reports ?? []));
@@ -111,9 +111,9 @@ export async function callTool(name, args = {}) {
       ];
       if (args.repository) {
         const { summary } = await measureRepository(args.repository, {});
-        lines.push("", `Measured on ${summary.repo.name}: test steps were ${percent(summary.testShare)} of pull-request wait on the slowest path, over ${summary.wait.n} pushes.`, "", closingLine(summary), "", nextStep(summary.repo.private));
+        lines.push("", `Measured on ${summary.repo.name}: test steps were ${percent(summary.testShare)} of pull-request wait on the slowest path, over ${summary.wait.n} pushes.`, "", closingLine(summary), "", nextStep(summary.repo.private, { medium: "mcp" }));
       } else {
-        lines.push("", `To measure it: a ${KIT.shadowDays}-day shadow run, where every test still runs and each job's summary shows what would have been skipped and whether skipping it would have missed a failure (${KIT.start}).`);
+        lines.push("", `To measure it: a ${KIT.shadowDays}-day shadow run, where every test still runs and each job's summary shows what would have been skipped and whether skipping it would have missed a failure (${siteLink(KIT.start, "mcp", "start").href}).`);
       }
       return text(lines.join("\n"));
     }

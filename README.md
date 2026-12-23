@@ -175,7 +175,7 @@ Every definition lives in one place, [src/core/metrics.mjs](src/core/metrics.mjs
 
 ## Requirements and privacy
 
-Node.js 20 or later, no dependencies. Run any command with `npx ci-checkup <command>`, or install once with `npm install -g ci-checkup` to get `ci-checkup` and `ci-checkup-mcp`. Formerly published as `@akatheon/ci-kit`. The GitHub token is read from `GH_TOKEN`, `GITHUB_TOKEN` or `gh auth token`, kept in memory and never printed or written. The tools talk only to the GitHub API; the share card's PNG is drawn by your own Chrome, offline.
+Node.js 20 or later, no dependencies. Run any command with `npx ci-checkup <command>`, or install once with `npm install -g ci-checkup` to get `ci-checkup` and `ci-checkup-mcp`. Formerly published as `@akatheon/ci-kit`. The GitHub token is read from `GH_TOKEN`, `GITHUB_TOKEN` or `gh auth token`, kept in memory and never printed or written. The tools talk only to the GitHub API; the share card's PNG is drawn by your own Chrome, offline. Links to turbo.akatheon.com say they came from a checkup (the kind of output, the version, and public or private), never which repository.
 
 ## Help and community
 
