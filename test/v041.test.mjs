@@ -209,9 +209,33 @@ globalThis.fetch = async (url) => {
   assert.match(readFileSync(out, "utf8"), /^<!doctype html>/i);
 });
 
-test("an unnamed step is counted by its command: a message or an install is not a test step", async () => {
-  const { testStepClassifier } = await import("../src/core/metrics.mjs");
-  const is = testStepClassifier();
-  for (const no of ["Run echo '${{ needs.x.outputs.tests }}'", "Run test -z \"$(git status --porcelain)\"", "Run uv sync --group testing", "Run printf 'e2e=[%s]\\n' \\", "Run pip install pytest"]) assert.ok(!is(no), no);
-  for (const yes of ["Run tests", "Run make python-tests", "Run uv run pytest -q", "Run npm test", "Run cd web && pnpm test", "Run mkdir -p out && pytest", "Test", "Run cargo test --all"]) assert.ok(is(yes), yes);
+test("on pull_request_target a branch condition hides nothing; one that asks for another event does", () => {
+  const job = (condition) => INDENTED.replace("    runs-on", `    if: ${condition}\n    runs-on`);
+  assert.deepEqual(kinds(checkWorkflow("w.yml", job("github.ref == 'refs/heads/main'"))), ["pr-target-checkout:10", "continue-step:12", "swallowed:16"]);
+  assert.deepEqual(kinds(checkWorkflow("w.yml", job("github.event_name == 'schedule'"))), []);
+  const step = INDENTED.replace("      - uses: actions/checkout@v4\n", "      - uses: actions/checkout@v4\n        if: github.ref == 'refs/heads/main'\n");
+  assert.ok(kinds(checkWorkflow("w.yml", step)).includes("pr-target-checkout:10"));
+});
+
+test("a workflow called only by a scheduled job is not a gate, and a call that was not read is never held against it", () => {
+  const nightly = { path: `${W}/nightly.yml`, text: "on: workflow_call\njobs:\n  n:\n    continue-on-error: true\n    steps:\n      - run: npm test\n" };
+  const caller = (more) => ({ path: `${W}/pr.yml`, text: `on: pull_request\njobs:\n  unit:\n    steps:\n      - run: npm test\n  n:\n${more}    uses: ./.github/workflows/nightly.yml\n` });
+  const falseGreen = (files) => groupChecks({ checked: true, hits: checkWorkflows(files).hits }).falseGreen.length;
+  assert.equal(falseGreen([caller("    if: github.event_name == 'schedule'\n"), nightly]), 0);
+  assert.equal(falseGreen([caller(""), nightly]), 1);
+  // Not read: past the file limit, or an action when there is no login. It may cancel the older run.
+  assert.deepEqual(noCancel({ "pr.yml": caller("").text }), []);
+  assert.deepEqual(noCancel({ "pr.yml": caller("").text, "nightly.yml": nightly.text }), ["pr.yml"]);
+  assert.deepEqual(noCancel({ "pr.yml": PR().replace("      - run", "      - uses: ./ci/setup\n      - run") }), []);
+  const broken = checkWorkflows([{ path: `${W}/pr.yml`, text: PR().replace("      - run", "      - uses: ./ci/setup\n      - run") }], { actions: { "ci/setup": { path: "ci/setup/action.yml", text: "runs: [\n" } } });
+  assert.deepEqual(broken.unread.map((u) => u.path), ["ci/setup/action.yml"]);
+});
+
+test("a comment above the step, the one before it or the job can say that it does not block", () => {
+  const wf = (above, before = "") => `on: pull_request\njobs:\n  e:\n    steps:\n${before}      - uses: actions/setup-go@v5\n${above}      - name: Run the tests on the newest Go\n        continue-on-error: true\n        run: go test ./...\n`;
+  const counted = (text) => groupChecks({ checked: true, hits: checkWorkflow("w.yml", text) }).falseGreen.length;
+  assert.equal(counted(wf("")), 1);
+  assert.equal(counted(wf("      # A new Go can change what a test sees.\n")), 1);
+  assert.equal(counted(wf("      # These do not fail the job.\n")), 0);
+  assert.equal(counted(wf("", "      # These steps come last. They do\n      # not fail the job.\n")), 0);
 });

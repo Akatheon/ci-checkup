@@ -22,13 +22,18 @@ export function scriptOf(entry) {
   return { lines: v.value ? [{ line: v.line, text: v.value }] : [], folded: false };
 }
 
+const OTHER_EVENT = /github\.event_name\s*==\s*['"](?!pull_request|merge_group)\w+['"]/;
+const BRANCH_OR_TAG = /github\.ref\s*==\s*['"]refs\/(heads|tags)\/(?!gh-readonly-queue)|startsWith\(\s*github\.ref\s*,\s*['"]refs\/tags\//;
+
 /**
- * Whether an `if:` keeps a job or step from ever running for a pull request or in the merge queue: each of its
- * alternatives asks for another event, or for a branch or tag, which neither of those runs on.
+ * Whether an `if:` keeps a job or step from ever running: `pr` on pull_request and in the merge queue, `target` on
+ * pull_request_target. Each of its alternatives has to ask for another event, or, for `pr`, for a branch or tag:
+ * neither of those runs on one, but pull_request_target does run on a branch.
  */
-export function skipsPullRequests(condition) {
-  if (!condition || /!\s*\(/.test(condition)) return false;
-  return condition.split("||").every((part) => /github\.event_name\s*==\s*['"](?!pull_request|merge_group)\w+['"]|github\.ref\s*==\s*['"]refs\/(heads|tags)\/(?!gh-readonly-queue)|startsWith\(\s*github\.ref\s*,\s*['"]refs\/tags\//.test(part));
+export function neverRunsOn(condition) {
+  if (!condition || /!\s*\(/.test(condition)) return { pr: false, target: false };
+  const parts = condition.split("||");
+  return { pr: parts.every((p) => OTHER_EVENT.test(p) || BRANCH_OR_TAG.test(p)), target: parts.every((p) => OTHER_EVENT.test(p)) };
 }
 
 function envOf(node) {
@@ -49,7 +54,7 @@ function stepOf(item) {
     run: script.lines.filter((l) => !/^\s*(#.*)?$/.test(l.text)).map((l) => ({ line: l.line, text: l.text.trim() })),
     script,
     continueOnError: alwaysContinues(item),
-    skipsPr: skipsPullRequests(textOf(childOf(item, "if"))),
+    never: neverRunsOn(textOf(childOf(item, "if"))),
     with: {},
     withScripts: {},
     env: envOf(item),
@@ -104,7 +109,7 @@ export function readWorkflow(text) {
       end: e.value?.end ?? e.line + 1,
       steps: stepsOf(e.value),
       continueOnError: alwaysContinues(e.value),
-      skipsPr: skipsPullRequests(textOf(childOf(e.value, "if"))),
+      never: neverRunsOn(textOf(childOf(e.value, "if"))),
       uses: uses && { line: uses.line, ref: uses.value },
       env: envOf(e.value),
       cancels: cancels(e.value),

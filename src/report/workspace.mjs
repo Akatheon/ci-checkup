@@ -21,7 +21,7 @@ export function workspaceFindings({ workflows }) {
     out.push({
       key: "unread",
       severity: "warning",
-      title: `${plural(unread.length, "workflow file", "workflow files")} could not be read, so nothing is known about ${unread.length === 1 ? "it" : "them"}`,
+      title: `${plural(unread.length, "file", "files")} could not be read, so nothing is known about ${unread.length === 1 ? "it" : "them"}`,
       places: unread.map((u) => ({ path: u.path, line: u.line, text: u.reason })),
       fix: { do: "Check the YAML at that line. If GitHub runs the file as it is, tell us: ci-checkup should read it." },
     });

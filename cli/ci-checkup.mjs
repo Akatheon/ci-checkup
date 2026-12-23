@@ -61,6 +61,10 @@ async function main() {
         process.stdout.write(JSON.stringify(checkupJson(summary), null, 2) + "\n");
         // With --out the report is written too. Its path goes to stderr, so stdout stays JSON alone.
         if (!values.out) return;
+        if (/\.json$/i.test(values.out)) {
+          process.stderr.write(`JSON: ${write(values.out, JSON.stringify(checkupJson(summary), null, 2) + "\n")}\n`);
+          return;
+        }
       }
       const { cardPng, renderCard } = await import("../src/report/card.mjs");
       const reportPath = values.out ?? defaultReportPath("checkup", summary.repo.name);

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { commandsIn, swallowedBy } from "../src/core/shell.mjs";
 import { isTestName, runsTests } from "../src/core/testcommands.mjs";
-import { skipsPullRequests } from "../src/core/workflowfile.mjs";
+import { neverRunsOn } from "../src/core/workflowfile.mjs";
 import { YamlError, childOf, entryOf, parseYaml, textOf, textsOf } from "../src/core/yaml.mjs";
 
 const plain = (n) => (n === null ? null : n.kind === "map" ? Object.fromEntries(n.entries.map((e) => [e.key, plain(e.value)])) : n.kind === "list" ? n.items.map(plain) : n.value);
@@ -74,6 +74,9 @@ test("test commands: runners, tasks, build tools, mobile, package managers and s
 });
 
 test("a condition that asks for another event keeps a job off pull requests", () => {
-  for (const yes of ["github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'", "${{ github.ref == 'refs/heads/main' }}", "startsWith(github.ref, 'refs/tags/') && success()"]) assert.ok(skipsPullRequests(yes), yes);
-  for (const no of [null, "always()", "github.event_name == 'pull_request'", "github.event_name == 'push' || github.event_name == 'pull_request'", "github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'x')", "!(github.event_name == 'push')", "github.event_name != 'push'"]) assert.ok(!skipsPullRequests(no), String(no));
+  for (const yes of ["github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'", "${{ github.ref == 'refs/heads/main' }}", "startsWith(github.ref, 'refs/tags/') && success()"]) assert.ok(neverRunsOn(yes).pr, yes);
+  for (const no of [null, "always()", "github.event_name == 'pull_request'", "github.event_name == 'push' || github.event_name == 'pull_request'", "github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'x')", "!(github.event_name == 'push')", "github.event_name != 'push'"]) assert.deepEqual(neverRunsOn(no), { pr: false, target: false }, String(no));
+  // pull_request_target runs on a branch, so a branch condition does not keep a job off it.
+  assert.equal(neverRunsOn("github.ref == 'refs/heads/main'").target, false);
+  assert.equal(neverRunsOn("github.event_name == 'schedule'").target, true);
 });

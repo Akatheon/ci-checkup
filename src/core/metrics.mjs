@@ -32,7 +32,7 @@ export const DEFINITIONS = {
 export const DEFAULT_TEST_STEP =
   /\b(tests?|testing|pytest|py\.test|vitest|jest|mocha|unittest|specs?|e2e|tox|nox|playwright|cypress|rspec|phpunit|ctest|nextest|junit)\b/i;
 export const NOT_A_TEST_STEP =
-  /^(post\b|set ?up\b|install|uninstall|fetch|find\b|get\b|download test|upload|download|publish|cache|restore|save|checkout|login|archive|store|collect|report|annotate|summar)|^run\s+((echo|printf|mkdir|cp|mv|rm|cat|grep|curl|git|pip3?|(uv|poetry|pdm)\s+(sync|install|add|pip|lock)|(npm|pnpm|yarn|bun)\s+(ci|i|install|add))\s|test\s+[-!"$]|\[)(?!.*(&&|;))/i;
+  /^(post\b|set ?up\b|install|uninstall|fetch|find\b|get\b|download test|upload|download|publish|cache|restore|save|checkout|login|archive|store|collect|report|annotate|summar)/i;
 /** Words that say a test tool is being prepared, not run, wherever they sit in the name. */
 const PREPARING = /\b(install(s|ing)?|set ?up|cache[sd]?|caching|restore|deps|dependencies|browsers?)\b/i;
 /** A word that says tests run, not only which tool is involved. */

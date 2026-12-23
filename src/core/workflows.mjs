@@ -138,6 +138,9 @@ function commandsOf(step) {
 /** How sure it is that something runs tests: a command that does, a call that may, or neither. */
 const SURE = 2;
 const MAYBE = 1;
+/** Whether a job or step never runs for what its file is used for. */
+const never = (x, use) => (use.prTarget ? x.never.target : x.never.pr);
+const ON_PR = { prTarget: false };
 
 /**
  * Every check on a set of workflow files read together, `[{ path, text }]`. `owner` is the repository's own owner: its
@@ -158,15 +161,15 @@ export function checkWorkflows(files, { owner, actions = {} } = {}) {
   };
 
   /** How sure it is that a step runs tests, its local action's steps included. */
-  const stepTests = (step, seen = new Set()) => {
-    if (step.skipsPr) return 0;
+  const stepTests = (step, use = ON_PR, seen = new Set()) => {
+    if (never(step, use)) return 0;
     const c = commands(step);
     if (c.tests.length) return SURE;
     const action = actionOf(step);
     if (action === "unread" || action?.error) return MAYBE;
     if (action) {
       if (seen.has(action)) return 0;
-      return Math.max(0, ...action.steps.map((s) => stepTests(s, new Set([...seen, action]))));
+      return Math.max(0, ...action.steps.map((s) => stepTests(s, use, new Set([...seen, action]))));
     }
     if (step.uses && (RUN_NAME.test(step.name ?? "") || /^cypress-io\/github-action@/i.test(step.uses.ref))) return SURE;
     return TEST_NAME.test(step.name ?? "") || c.named ? MAYBE : 0;
@@ -178,22 +181,28 @@ export function checkWorkflows(files, { owner, actions = {} } = {}) {
     if (seen.has(path)) return 0;
     const next = new Set([...seen, path]);
     return Math.max(0, ...flow.jobs.map((job) => {
-      if (job.skipsPr) return 0;
+      if (never(job, ON_PR)) return 0;
       if (job.uses) return localWorkflow(job.uses.ref) ? flowTests(localWorkflow(job.uses.ref), named, next) : MAYBE;
-      return Math.max(0, ...job.steps.map((s) => (named && !s.uses && !s.skipsPr && commands(s).open && RUN_NAME.test(s.name ?? "") ? SURE : stepTests(s))));
+      return Math.max(0, ...job.steps.map((s) => (named && !s.uses && !never(s, ON_PR) && commands(s).open && RUN_NAME.test(s.name ?? "") ? SURE : stepTests(s))));
     }));
   };
-  /** Whether a workflow, or one it calls, stops its older runs. */
+  /**
+   * Whether a workflow, or one it calls, stops its older runs. A call into this repository that was not read may, so it
+   * counts as if it did: what is not known is never reported.
+   */
   const flowCancels = (path, seen = new Set()) => {
     const flow = flows.get(path);
-    if (!flow || seen.has(path)) return false;
+    if (seen.has(path)) return false;
+    if (!flow || flow.error) return true;
     const next = new Set([...seen, path]);
     const stepCancels = (s, inside = new Set()) => {
+      if (CANCEL_ACTION.test(s.uses?.ref.split("@")[0] ?? "")) return true;
       const action = actionOf(s);
-      if (action && action !== "unread") return !inside.has(action) && action.steps.some((x) => stepCancels(x, new Set([...inside, action])));
-      return CANCEL_ACTION.test(s.uses?.ref.split("@")[0] ?? "") || s.run.some((r) => CANCEL_COMMAND.test(r.text)) || /cancelWorkflowRun\b/.test(s.with.script?.value ?? "");
+      if (action === "unread" || action?.error) return true;
+      if (action) return !inside.has(action) && action.steps.some((x) => stepCancels(x, new Set([...inside, action])));
+      return s.run.some((r) => CANCEL_COMMAND.test(r.text)) || /cancelWorkflowRun\b/.test(s.with.script?.value ?? "");
     };
-    return flow.cancels || flow.jobs.some((j) => j.cancels || (j.uses && flowCancels(localWorkflow(j.uses.ref), next)) || j.steps.some((s) => stepCancels(s)));
+    return flow.cancels || flow.jobs.some((j) => j.cancels || (j.uses && localWorkflow(j.uses.ref) && flowCancels(localWorkflow(j.uses.ref), next)) || j.steps.some((s) => stepCancels(s)));
   };
 
   // What each file is run for: a workflow gates pull requests when it starts on one or in the merge queue, or when one
@@ -208,11 +217,12 @@ export function checkWorkflows(files, { owner, actions = {} } = {}) {
     const flow = flows.get(path);
     if (flow) {
       for (const job of flow.jobs) {
+        if (never(job, now)) continue;
         const advisory = now.advisory || ADVISORY.test(`${flow.name ?? ""} ${job.name ?? job.id}`);
         if (job.uses && localWorkflow(job.uses.ref)) visit(localWorkflow(job.uses.ref), { ...now, advisory });
-        for (const step of job.steps) if (localAction(step.uses?.ref) !== null) visit(localAction(step.uses.ref), { ...now, advisory: advisory || ADVISORY.test(step.name ?? "") });
+        for (const step of job.steps) if (localAction(step.uses?.ref) !== null && !never(step, now)) visit(localAction(step.uses.ref), { ...now, advisory: advisory || ADVISORY.test(step.name ?? "") });
       }
-    } else for (const step of local.get(path)?.steps ?? []) if (localAction(step.uses?.ref) !== null) visit(localAction(step.uses.ref), now);
+    } else for (const step of local.get(path)?.steps ?? []) if (localAction(step.uses?.ref) !== null && !never(step, now)) visit(localAction(step.uses.ref), now);
   };
   for (const [path, flow] of flows) {
     const prTarget = flow.on.events.has("pull_request_target");
@@ -223,11 +233,12 @@ export function checkWorkflows(files, { owner, actions = {} } = {}) {
   const hits = [];
   const checkSteps = ({ path, lines, steps, start, end, job, says, env, use }) => {
     const hit = hitter(hits, path, lines);
-    for (const step of steps) {
-      if (step.skipsPr) continue;
+    for (const [i, step] of steps.entries()) {
+      if (never(step, use)) continue;
       const { all, hidden } = commands(step);
-      const tests = stepTests(step) === SURE;
-      const advisory = use.advisory || ADVISORY.test(`${says} ${step.name ?? ""}`);
+      const tests = stepTests(step, use) === SURE;
+      // The file's own word for it: a name, or a comment above the step or above the one that prepares it.
+      const advisory = use.advisory || ADVISORY.test(`${says} ${step.name ?? ""}`) || saysSo(lines, step.start) || (i > 0 && saysSo(lines, steps[i - 1].start));
       const extra = { job, step: step.name };
       if (use.gates && step.continueOnError !== null && tests) {
         // Something else that reads this step's result (its id, or every step's through toJSON(steps)) may still fail
@@ -278,10 +289,10 @@ export function checkWorkflows(files, { owner, actions = {} } = {}) {
     const use = reach.get(path) ?? { gates: false, prTarget: false, advisory: false };
     const env = known(flow.env);
     for (const job of jobs) {
-      if (job.skipsPr) continue;
+      if (never(job, use)) continue;
       const says = `${flow.name ?? ""} ${job.name ?? job.id}`;
-      if (use.gates && job.continueOnError !== null && job.steps.some((s) => stepTests(s) === SURE)) {
-        hit(use.advisory || ADVISORY.test(says) || saysSo(lines, job.continueOnError) ? "by-design" : "continue-job", job.continueOnError, { job: job.id });
+      if (use.gates && job.continueOnError !== null && job.steps.some((s) => stepTests(s, use) === SURE)) {
+        hit(use.advisory || ADVISORY.test(says) || saysSo(lines, job.start) || saysSo(lines, job.continueOnError) ? "by-design" : "continue-job", job.continueOnError, { job: job.id });
       }
       const all = { ...env, ...known(job.env, env) };
       checkSteps({ path, lines, steps: job.steps, start: job.start, end: job.end, job: job.id, says, env: all, use });
@@ -312,6 +323,7 @@ export function checkWorkflows(files, { owner, actions = {} } = {}) {
   }
   // The repository's own actions, for what the workflows that gate pull requests run through them.
   for (const [dir, action] of local) {
+    if (action.error) unread.push({ path: action.path, line: action.error.line + 1, reason: action.error.message });
     const use = reach.get(dir);
     if (use?.gates && !action.error) checkSteps({ ...action, start: 0, end: action.lines.length, job: null, says: action.name ?? "", env: {}, use });
   }
