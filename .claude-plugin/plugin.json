@@ -1,6 +1,6 @@
 {
   "name": "ci-checkup",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "Grades your GitHub Actions CI from A to F from its own runs: slow pull requests, flaky jobs, test steps that pass when tests fail. Every finding comes with a link and a fix, and workflow edits get an offline check in under a second. Run /ci-checkup:run.",
   "author": {
     "name": "Akatheon",

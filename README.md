@@ -1,20 +1,33 @@
 # ci-checkup
 
-**What grade does your CI get?** One command reads your repository's own GitHub Actions runs, grades the pipeline from A to F, and hands you the fix for everything it finds.
+**Your CI already has a grade. You just haven't seen it.** One command reads your repository's own GitHub Actions runs, grades them from A to F, and hands you the fix for everything it finds.
 
 ```bash
 npx ci-checkup
 ```
 
-![A CI checkup report: the grade, the median pull-request wait, and how it compares with popular public projects](https://raw.githubusercontent.com/Akatheon/ci-checkup/main/assets/report.png)
+![A CI checkup report: grade F, pull requests waiting a median 1h 16m, longer than 18 of the 19 popular public projects measured](https://raw.githubusercontent.com/Akatheon/ci-checkup/main/assets/report.png)
 
-Run it in a repository's folder, or on any public one: `npx ci-checkup fastapi/fastapi`. It takes about a minute, changes nothing, and opens a one-page report.
+**Free. Read-only. About a minute. No new account.** Run it in a repository's folder and a one-page report opens. Or grade any public project, even the one you compare yourself with: `npx ci-checkup fastapi/fastapi`.
 
 **With a coding agent**, paste this into Claude Code, Codex, Cursor or Gemini CLI:
 
 ```text
 Run `npx -y ci-checkup@latest` here. Show me our grade and the findings with their links, then offer to fix the first one.
 ```
+
+## What it has found
+
+Real public projects, measured by this tool in December 2026, names left out:
+
+| Grade | What was hiding |
+|---|---|
+| **F** | Pull requests waited a median **1h 16m** for CI, and **11 of 14** pushes failed in a test job. |
+| **D** | A test job failed, then **passed on the very same commit**. The slowest 10% of pushes waited 23m 42s or more. |
+| **B** | **4 runs kept going** after a newer push had replaced them: 49 runner minutes. |
+| **A** | Even here, **53 tests were removed** by 3 merged pull requests. |
+
+Half of the 19 popular projects we compare with answer a pull request in **6m 24s or less**. How long does yours take?
 
 ## What it catches
 

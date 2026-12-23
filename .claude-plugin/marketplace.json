@@ -10,7 +10,7 @@
       "name": "ci-checkup",
       "source": "./",
       "description": "Grades your GitHub Actions CI from A to F from its own runs: slow pull requests, flaky jobs, tests that pass when they fail. Every finding comes with a link and a fix.",
-      "version": "0.4.1",
+      "version": "0.4.2",
       "license": "MIT",
       "homepage": "https://turbo.akatheon.com"
     }

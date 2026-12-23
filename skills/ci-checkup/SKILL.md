@@ -4,7 +4,7 @@ description: "Use after creating or editing any file in .github/workflows (an of
 license: MIT
 compatibility: Needs Node.js 20+. The full checkup reads GitHub Actions runs with a GitHub login (the GitHub CLI's `gh auth login`, or GH_TOKEN); the workflow check is offline. Writes its report outside the repository.
 metadata:
-  version: "0.4.1"
+  version: "0.4.2"
   homepage: https://turbo.akatheon.com
 ---
 

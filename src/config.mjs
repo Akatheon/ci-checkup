@@ -2,7 +2,7 @@
 export const KIT = {
   name: "CI checkup by Akatheon Turbo",
   package: "ci-checkup",
-  version: "0.4.1",
+  version: "0.4.2",
   repository: "Akatheon/ci-checkup",
   site: "https://turbo.akatheon.com",
   start: "https://turbo.akatheon.com/start",

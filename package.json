@@ -1,8 +1,8 @@
 {
   "name": "ci-checkup",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "mcpName": "io.github.Akatheon/ci-checkup",
-  "description": "Grade your CI from A to F in one command. Finds flaky tests, test steps that pass when tests fail, runs nobody stopped and where pull requests wait on GitHub Actions, compares you with popular public projects, and hands your coding agent the fix. Read-only, no dependencies.",
+  "description": "Your CI already has a grade: see it in one command. Grades your GitHub Actions from A to F, shows how long pull requests really wait next to popular projects, finds flaky tests, hidden test failures and runs nobody stopped, and hands your coding agent the fix. Free, read-only, no dependencies.",
   "license": "MIT",
   "type": "module",
   "bin": {
