@@ -38,11 +38,11 @@ const shipsByCommand = (s) => SHIPS_ACTION.test(s.uses?.ref ?? "") || s.run.some
  * not) ships nothing there.
  */
 function ships(job) {
-  if (job.never.pr) return false;
-  if (job.steps.some((s) => !s.never.pr && shipsByCommand(s))) return true;
+  if (job.never.pull) return false;
+  if (job.steps.some((s) => !s.never.pull && shipsByCommand(s))) return true;
   if (!saysItShips(job.name) && !saysItShips(job.id)) return false;
   const own = job.steps.filter((s) => shipsByCommand(s) || saysItShips(s.name));
-  return !own.length || own.some((s) => !s.never.pr);
+  return !own.length || own.some((s) => !s.never.pull);
 }
 
 /** Actions that stop a workflow's older runs, by name: styfle/cancel-workflow-action, potiuk/cancel-workflow-runs. */

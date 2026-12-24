@@ -75,8 +75,13 @@ test("test commands: runners, tasks, build tools, mobile, package managers and s
 
 test("a condition that asks for another event keeps a job off pull requests", () => {
   for (const yes of ["github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'", "${{ github.ref == 'refs/heads/main' }}", "startsWith(github.ref, 'refs/tags/') && success()"]) assert.ok(neverRunsOn(yes).pr, yes);
-  for (const no of [null, "always()", "github.event_name == 'pull_request'", "github.event_name == 'push' || github.event_name == 'pull_request'", "github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'x')", "!(github.event_name == 'push')", "github.event_name != 'push'"]) assert.deepEqual(neverRunsOn(no), { pr: false, target: false }, String(no));
+  for (const no of [null, "always()", "github.event_name == 'pull_request'", "github.event_name == 'push' || github.event_name == 'pull_request'", "github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'x')", "!(github.event_name == 'push')", "github.event_name != 'push'"]) assert.deepEqual(neverRunsOn(no), { pull: false, pr: false, target: false }, String(no));
   // pull_request_target runs on a branch, so a branch condition does not keep a job off it.
   assert.equal(neverRunsOn("github.ref == 'refs/heads/main'").target, false);
   assert.equal(neverRunsOn("github.event_name == 'schedule'").target, true);
+  // "Not on a pull request" still leaves the merge queue and pull_request_target.
+  assert.deepEqual(neverRunsOn("github.event_name != 'pull_request' && success()"), { pull: true, pr: false, target: false });
+  assert.deepEqual(neverRunsOn("github.event_name != 'pull_request_target'"), { pull: false, pr: false, target: true });
+  assert.equal(neverRunsOn("github.event_name != 'pull_request' || inputs.force").pull, false);
+  for (const yes of ["github.ref_name == 'main'", "github.ref_type == 'tag'"]) assert.deepEqual(neverRunsOn(yes), { pull: true, pr: true, target: false }, yes);
 });

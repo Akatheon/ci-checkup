@@ -23,17 +23,25 @@ export function scriptOf(entry) {
 }
 
 const OTHER_EVENT = /github\.event_name\s*==\s*['"](?!pull_request|merge_group)\w+['"]/;
-const BRANCH_OR_TAG = /github\.ref\s*==\s*['"]refs\/(heads|tags)\/(?!gh-readonly-queue)|startsWith\(\s*github\.ref\s*,\s*['"]refs\/tags\//;
+const NOT_PULL = /github\.event_name\s*!=\s*['"]pull_request['"]/;
+const NOT_TARGET = /github\.event_name\s*!=\s*['"]pull_request_target['"]/;
+const BRANCH_OR_TAG =
+  /github\.ref\s*==\s*['"]refs\/(heads|tags)\/(?!gh-readonly-queue)|startsWith\(\s*github\.ref\s*,\s*['"]refs\/tags\/|github\.ref_name\s*==\s*['"](?!gh-readonly-queue)|github\.ref_type\s*==\s*['"]tag['"]/;
 
 /**
- * Whether an `if:` keeps a job or step from ever running: `pr` on pull_request and in the merge queue, `target` on
- * pull_request_target. Each of its alternatives has to ask for another event, or, for `pr`, for a branch or tag:
+ * Whether an `if:` keeps a job or step from ever running: `pull` on pull_request, `pr` there and in the merge queue,
+ * `target` on pull_request_target. Each of its alternatives has to ask for another event, or, for `pr`, for a branch or tag:
  * neither of those runs on one, but pull_request_target does run on a branch.
  */
 export function neverRunsOn(condition) {
-  if (!condition || /!\s*\(/.test(condition)) return { pr: false, target: false };
+  if (!condition || /!\s*\(/.test(condition)) return { pull: false, pr: false, target: false };
   const parts = condition.split("||");
-  return { pr: parts.every((p) => OTHER_EVENT.test(p) || BRANCH_OR_TAG.test(p)), target: parts.every((p) => OTHER_EVENT.test(p)) };
+  const elsewhere = (p) => OTHER_EVENT.test(p) || BRANCH_OR_TAG.test(p);
+  return {
+    pull: parts.every((p) => elsewhere(p) || NOT_PULL.test(p)),
+    pr: parts.every(elsewhere),
+    target: parts.every((p) => OTHER_EVENT.test(p) || NOT_TARGET.test(p)),
+  };
 }
 
 function envOf(node) {

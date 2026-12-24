@@ -93,6 +93,9 @@ test("a job that ships something is not told to be cancelled, nor taken for the 
   assert.equal(newer(wf(run("npm test") + run("npm publish --dry-run"), { on })), 1);
   assert.equal(newer(wf(run("npm test"), { on, job: "    name: Test the release build\n" })), 1);
   assert.equal(newer(wf(run("npm test"), { on }) + "  publish:\n    if: github.event_name == 'push'\n    runs-on: ubuntu-latest\n    steps:\n      - run: npm publish\n"), 1, "a publish that never runs on a pull request");
+  const guarded = "      - run: npm publish\n        if: github.event_name != 'pull_request'\n";
+  assert.equal(newer(wf(run("npm test") + guarded, { on })), 1, "a publish step kept off pull requests");
+  assert.equal(count(checkWorkflow("w.yml", wf(run("npm test") + guarded, { on, job: "    continue-on-error: true\n" })), "continue-job"), 1, "and it hides no lost failure");
   const dry = "      - name: Publish dry-run\n        run: ./release.sh --dry\n      - name: Publish libraries\n        if: github.event_name == 'push'\n        run: ./release.sh\n";
   assert.equal(newer(wf(run("npm test") + dry, { on, job: "    name: Publish on npm\n" })), 1, "on a pull request it only rehearses");
   assert.equal(count(checkWorkflow("w.yml", wf(run("npm test"), { job: "    name: Publish prerelease\n    continue-on-error: true\n" })), "continue-job"), 0);
