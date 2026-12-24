@@ -216,9 +216,11 @@ function runs(input, depth = 0) {
   }
   if (name === "node" || name === "tsx" || name === "ts-node") {
     if (args.includes("--test")) return !NOT_A_RUN.test(line);
-    // Code given on the line prints a value: `node -p "require('./package.json').version"`.
-    if (args.some((a) => /^(-[pe]+|--print|--eval)$/.test(a))) return false;
     const file = positionals(args, "-r --require --import --loader --env-file")[0];
+    // Code given on the line prints a value: `node -p "require('./package.json').version"`. What comes after the script
+    // is the script's own: `node scripts/run-tests.js -e staging`.
+    const own = file ? args.slice(0, args.indexOf(file)) : args;
+    if (own.some((a) => /^(-[pe]+|--print|--eval)$/.test(a))) return false;
     return Boolean(file) && isTestScript(file);
   }
   if (name === "npm" || name === "pnpm" || name === "yarn" || name === "bun") {
