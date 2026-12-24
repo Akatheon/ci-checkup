@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { checksFirst } from "../src/core/conditions.mjs";
 import { gradeCheckup } from "../src/core/grade.mjs";
 import { testStepClassifier } from "../src/core/metrics.mjs";
 import { runsTests } from "../src/core/testcommands.mjs";
@@ -149,11 +150,37 @@ test("an all-clear is said only about what there was to check", async () => {
   assert.deepEqual(otherCiIn(["src", ".travis.yml", "bitrise.yml"]), ["Bitrise", "Travis CI"]);
 });
 
+test("a condition counts as a check only when every way in holds one", () => {
+  const pr = "github.event.pull_request";
+  const label = `contains(${pr}.labels.*.name, 'run')`;
+  const staff = `contains(fromJSON('["OWNER", "MEMBER"]'), ${pr}.author_association)`;
+  const same = `${pr}.head.repo.full_name == github.repository`;
+  const [L, W, S] = ["a label", "who opened it", "that it comes from this repository"];
+  for (const [condition, want] of [
+    [label, [L]], [staff, [W]], [same, [S]], [`!${pr}.head.repo.fork`, [S]], ["github.event.label.name == 'run'", [L]], ["github.actor == 'renovate[bot]'", [W]],
+    [`\${{ github.event_name == 'pull_request_target' && ${same} && ${label} }}`, [S, L]],
+    [`${label} && (github.event.action != 'labeled' || github.event.label.name == 'run') && (${staff} || github.actor == 'me')`, [L, W]],
+    // Another event, or an input nobody can set here, is no way in.
+    [`github.event_name == 'push' || ${label}`, [L]], [`inputs.edition || ${label}`, [L]], [`github.event_name != 'pull_request_target' || ${label}`, [L]],
+    // Leaving someone or something out lets everyone else in.
+    ["github.actor != 'dependabot[bot]'", []], [`!contains(${pr}.labels.*.name, 'skip')`, []], [`${pr}.user.type == 'User'`, []], [`${pr}.author_association != 'OWNER'`, []],
+    [`!(${label})`, []], [`${pr}.user.login == github.actor`, []], [`${pr}.head.repo.full_name != github.repository`, []],
+    // One way in with no check is enough.
+    [`${label} || github.event.action == 'opened'`, []], [`${label} || success()`, []], ["", []], [null, []], ["always()", []],
+  ]) assert.deepEqual(checksFirst(condition), want, String(condition));
+  assert.deepEqual(checksFirst(`inputs.edition || ${label}`, { called: true }), [], "a workflow that is called can be handed its inputs");
+});
+
 test("a pull_request_target checkout says which guard was seen", () => {
   const w = (job, top = "") => checkWorkflow("w.yml", wf("      - uses: actions/checkout@v4\n        with:\n          ref: ${{ github.event.pull_request.head.sha }}\n", { on: "on: pull_request_target\n", job, top })).find((h) => h.kind === "pr-target-checkout").guards;
   assert.deepEqual(w(""), []);
   assert.deepEqual(w("    if: contains(github.event.pull_request.labels.*.name, 'safe')\n"), ["a label"]);
   assert.deepEqual(w("    if: github.event.pull_request.head.repo.full_name == github.repository\n", "permissions:\n  contents: read\n"), ["that it comes from this repository", "read-only"]);
+  assert.deepEqual(w("    if: github.actor != 'dependabot[bot]'\n"), []);
+  const gate = (own) => checkWorkflow("w.yml", `on: pull_request_target\njobs:\n  gate:\n    if: github.event.label.name == 'safe'\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ok\n  t:\n    needs: gate\n${own}    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n        with:\n          ref: \${{ github.head_ref }}\n`).find((h) => h.kind === "pr-target-checkout").guards;
+  assert.deepEqual(gate(""), ["a label"]);
+  assert.deepEqual(gate("    if: always()\n"), [], "it runs even when the job that checks was skipped");
+  assert.deepEqual(gate("    if: always() && needs.gate.result == 'success'\n"), ["a label"]);
   const hits = (...guards) => guards.map((g) => ({ guards: g }));
   assert.equal(guardLine(hits([])), "This workflow can reach the repository's secrets and write access.");
   assert.equal(guardLine(hits(["a label"])), "It checks a label first. Make sure that is enough, because the job can reach the repository's secrets and write access.");

@@ -7,6 +7,7 @@
  */
 
 import { posix } from "node:path";
+import { checksFirst, ignoresNeeds } from "./conditions.mjs";
 import { mapLimit } from "./pool.mjs";
 import { commandsIn, pipedAway, swallowedBy } from "./shell.mjs";
 import { isOpenTask, runsTests, testCommands, usesRunner } from "./testcommands.mjs";
@@ -420,12 +421,9 @@ const windowsOnly = (lines, job) => {
  */
 function guardsOf(flow, job, depth = 0) {
   const types = entryTypes(flow);
-  const text = job.if;
-  const out = new Set();
-  if (/\blabels?\b/.test(text) || (types.length && types.every((t) => t === "labeled"))) out.add("a label");
-  if (/author_association|user\.login|github\.actor|triggering_actor|user\.type/.test(text)) out.add("who opened it");
-  if (/head\.repo\.full_name\s*==\s*github\.repository|head\.repo\.fork\s*==\s*false|!\s*github\.event\.pull_request\.head\.repo\.fork|github\.repository\s*==\s*github\.event\.pull_request\.head\.repo\.full_name/.test(text)) out.add("that it comes from this repository");
-  if (depth < 3) for (const id of job.needs) for (const j of flow.jobs) if (j.id === id) for (const g of guardsOf(flow, j, depth + 1)) if (g !== READ_ONLY) out.add(g);
+  const out = new Set(checksFirst(job.if, { called: flow.on.events.has("workflow_call") }));
+  if (types.length && types.every((t) => t === "labeled")) out.add("a label");
+  if (depth < 3 && !ignoresNeeds(job.if)) for (const id of job.needs) for (const j of flow.jobs) if (j.id === id) for (const g of guardsOf(flow, j, depth + 1)) if (g !== READ_ONLY) out.add(g);
   if (depth === 0 && (job.readOnly ?? flow.readOnly)) out.add(READ_ONLY);
   return [...out];
 }
