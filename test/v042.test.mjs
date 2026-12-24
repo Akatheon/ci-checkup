@@ -73,6 +73,9 @@ test("fetching, reporting and repairing are not test runs, whatever the step is 
   for (const [name, uses] of [["Download changed-run test results", "actions/download-artifact@v4"], ["Run test report", "dorny/test-reporter@v2"], ["Running the tests cache", "actions/cache@v4"]]) assert.equal(count(checkWorkflow("w.yml", step(name, uses)), "continue-step"), 0, name);
   assert.equal(count(checkWorkflow("w.yml", step("Run e2e tests", "acme/run-e2e@v1")), "continue-step"), 1);
   assert.equal(runsTests("pnpm run test:engines --fix"), false);
+  // An option inside a quoted script is that command's own, and says nothing of the others beside it.
+  for (const cmd of ['bash -c "eslint --fix . && npm test"', 'docker run --rm app sh -c "ruff check --fix . && pytest"', 'pytest -k "not --list"', 'bash -c "pytest --collect-only && pytest"']) assert.equal(runsTests(cmd), true, cmd);
+  for (const cmd of ['bash -c "eslint --fix ."', 'bash -c "pytest --collect-only"', "npm test -- --listTests", "mvn verify -DskipTests"]) assert.equal(runsTests(cmd), false, cmd);
   // Node's own -p and -e come before the script; what comes after it is the script's.
   for (const cmd of ["node scripts/run-tests.js -e staging", "node scripts/run-tests.js -p 4", "node --env-file .env scripts/run-tests.js --eval all"]) assert.equal(runsTests(cmd), true, cmd);
   for (const cmd of ["node -p \"require('./test/version.js')\"", "node -e 'require(\"./test/run.js\")'", "node --print 1"]) assert.equal(runsTests(cmd), false, cmd);

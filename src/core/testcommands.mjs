@@ -170,7 +170,8 @@ function runs(input, depth = 0) {
   const [head, ...args] = words;
   const name = base(head).toLowerCase();
   const again = (w) => runs(w, depth + 1);
-  const line = ` ${args.join(" ")} `;
+  // The words alone: a quoted argument with a space in it is a value, or a script that is judged command by command.
+  const line = ` ${args.filter((a) => !/\s/.test(a)).join(" ")} `;
   // Whatever tool it is passed through, this lists the tests, or repairs files.
   if (/\s(--collect-only|--listTests|--list-tests|--fix)(\s|$)/.test(line)) return false;
 
